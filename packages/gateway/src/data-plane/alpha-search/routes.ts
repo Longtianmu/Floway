@@ -30,10 +30,10 @@ import { quotaExceededResponse } from '../shared/quota-response.ts';
 import { relayFetchedResponse } from '../tools/web-search/alpha-search/relay-response.ts';
 import { AlphaSearchModelNotFoundError, resolveAlphaSearchDispatcher } from '../tools/web-search/alpha-search/upstream.ts';
 import type { AlphaSearchDispatcher } from '../tools/web-search/alpha-search/upstream.ts';
+import { resolveConfiguredWebSearchBackend } from '../tools/web-search/backend.ts';
 import { loadWebSearchConfig } from '../tools/web-search/config.ts';
 import { assertLocalWebSearchSupport, executeOperationToText, isSearchResponseLength, maxResultsForContextSize, parseWebSearchOperations, startBatchFetch, UnsupportedLocalWebSearchFeatureError, type WebSearchExecutionSession, type WebSearchFilters } from '../tools/web-search/operations.ts';
-import { resolveConfiguredWebSearchProvider } from '../tools/web-search/provider.ts';
-import type { ConfiguredWebSearchProvider } from '../tools/web-search/types.ts';
+import type { ConfiguredWebSearchBackend } from '../tools/web-search/types.ts';
 import { PUBLIC_DATA_PLANE_ROUTES } from '@floway-dev/protocols/common';
 
 const domainListSchema = z.array(z.string());
@@ -44,26 +44,26 @@ const domainListSchema = z.array(z.string());
 // https://github.com/openai/codex/blob/2f19a57704fb7b1db032bc38cf995034254eaebb/codex-rs/codex-api/src/search.rs#L215-L295
 const searchSettingsSchema = z.looseObject({
   filters: z.looseObject({
-    allowed_domains: domainListSchema.optional(),
-    blocked_domains: domainListSchema.optional(),
-  }).optional(),
+    allowed_domains: domainListSchema.exactOptional(),
+    blocked_domains: domainListSchema.exactOptional(),
+  }).exactOptional(),
   user_location: z.looseObject({
-    type: z.literal('approximate').optional(),
-    city: z.string().optional(),
-    region: z.string().optional(),
-    country: z.string().optional(),
-    timezone: z.string().optional(),
-  }).optional(),
-  search_context_size: z.enum(['low', 'medium', 'high']).optional(),
+    type: z.literal('approximate').exactOptional(),
+    city: z.string().exactOptional(),
+    region: z.string().exactOptional(),
+    country: z.string().exactOptional(),
+    timezone: z.string().exactOptional(),
+  }).exactOptional(),
+  search_context_size: z.enum(['low', 'medium', 'high']).exactOptional(),
   image_settings: z.looseObject({
-    max_results: z.number().int().nonnegative().optional(),
-    caption: z.boolean().optional(),
-  }).optional(),
-  allowed_callers: z.array(z.enum(['direct', 'shell', 'code_interpreter'])).optional(),
+    max_results: z.number().int().nonnegative().exactOptional(),
+    caption: z.boolean().exactOptional(),
+  }).exactOptional(),
+  allowed_callers: z.array(z.enum(['direct', 'shell', 'code_interpreter'])).exactOptional(),
   external_web_access: z.union([
     z.boolean(),
     z.enum(['cached', 'indexed', 'live']),
-  ]).optional(),
+  ]).exactOptional(),
 });
 
 // `commands` is validated only as "an object" — the per-kind arrays are
@@ -71,8 +71,8 @@ const searchSettingsSchema = z.looseObject({
 // command and nested parameter so passthrough stays lossless and the local
 // capability gate can reject unimplemented fields explicitly.
 const alphaSearchRequestSchema = z.looseObject({
-  commands: z.looseObject({}).optional(),
-  settings: searchSettingsSchema.optional(),
+  commands: z.looseObject({}).exactOptional(),
+  settings: searchSettingsSchema.exactOptional(),
 });
 
 type AlphaSearchRequest = z.infer<typeof alphaSearchRequestSchema>;
@@ -132,12 +132,12 @@ const alphaSearch = async (c: CtxWithJson<typeof alphaSearchRequestSchema>): Pro
   }
 
   const responseLength = body.commands?.response_length;
-  let configuredProvider: Promise<ConfiguredWebSearchProvider> | undefined;
+  let configuredBackend: Promise<ConfiguredWebSearchBackend> | undefined;
   const session: WebSearchExecutionSession = {
     ...(isSearchResponseLength(responseLength) ? { responseLength } : {}),
-    getProvider: () => {
-      configuredProvider ??= Promise.resolve(resolveConfiguredWebSearchProvider(webSearchConfig));
-      return configuredProvider;
+    getBackend: () => {
+      configuredBackend ??= Promise.resolve(resolveConfiguredWebSearchBackend(webSearchConfig));
+      return configuredBackend;
     },
     filters: filtersFromSettings(body.settings),
     apiKeyId: apiKeyFromContext(c).id,

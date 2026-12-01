@@ -2,8 +2,8 @@ import { describe, expect, test } from 'vitest';
 
 import type { CatalogModel, CodexCatalogCapabilities } from '../../../src/data-plane/codex/catalog.ts';
 import { synthesizeCatalogEntry } from '../../../src/data-plane/codex/synthesize.ts';
-import type { InternalModel, ProviderModel } from '@floway-dev/provider';
-import { stubProviderModel } from '@floway-dev/test-utils';
+import { stubUpstreamModel } from '@floway-dev/test-utils';
+import type { InternalModel, UpstreamModel } from '@floway-dev/upstream';
 
 const base: InternalModel = {
   id: 'deepseek-v4-pro',
@@ -11,7 +11,6 @@ const base: InternalModel = {
   kind: 'chat',
   limits: { max_context_window_tokens: 128000 },
   endpoints: { openaiChatCompletions: {} },
-  providerModels: {},
 };
 
 // A realistic bundled entry — richer than the miss-path BASELINE and used as
@@ -67,6 +66,12 @@ describe('synthesizeCatalogEntry', () => {
     expect(entry.max_context_window).toBe(936000);
   });
 
+  test('private Codex metadata can leave the maximum context window unstated', () => {
+    const entry = synthesizeCatalogEntry(base, bundledBase, {}, undefined, { metadata: { context_window: 200_000 } });
+    expect(entry.context_window).toBe(200_000);
+    expect(Object.hasOwn(entry, 'max_context_window')).toBe(false);
+  });
+
   test('a matching client snapshot alone cannot grant audio input', () => {
     const entry = synthesizeCatalogEntry(base, { ...bundledBase, input_modalities: ['text', 'audio'] }, { audioInput: true });
     expect(entry.input_modalities).toEqual(['text']);
@@ -78,25 +83,26 @@ describe('synthesizeCatalogEntry', () => {
   });
 
   test('audio requires native Responses and audio input on every chat fallback', () => {
-    const primary = stubProviderModel({ endpoints: { openaiResponses: {} }, chat: { modalities: { input: ['text', 'audio'], output: ['text'] } } });
-    const listed = (fallback: ProviderModel) => synthesizeCatalogEntry({ ...base, endpoints: primary.endpoints, chat: primary.chat, providerModels: { primary, fallback } }, undefined, { audioInput: true }).input_modalities;
+    const chat: NonNullable<UpstreamModel['chat']> = { modalities: { input: ['text', 'audio'], output: ['text'] } };
+    const primary = stubUpstreamModel({ endpoints: { openaiResponses: {} }, chat });
+    const listed = (fallback: UpstreamModel) => synthesizeCatalogEntry({ ...base, endpoints: primary.endpoints, chat }, undefined, { audioInput: true }, undefined, { chatUpstreamModels: [primary, fallback] }).input_modalities;
     expect(listed(primary)).toEqual(['text', 'audio']);
     expect(listed({ ...primary, endpoints: { anthropicMessages: {} } })).toEqual(['text']);
     expect(listed({ ...primary, chat: { modalities: { input: ['text'], output: ['text'] } } })).toEqual(['text']);
   });
 
   test('rejects original detail when one of several providers does not state it', () => {
-    const providerModel = (value: boolean | undefined): ProviderModel => stubProviderModel({
+    const draft: Partial<UpstreamModel> = {
       id: 'gpt-5.5',
       upstreamModelId: 'gpt-5.5',
       endpoints: { openaiResponses: {} },
-      ...(value === undefined ? {} : { chat: { image_detail_original: value } }),
-    });
-    const accepting = providerModel(true);
-    const rejecting = providerModel(undefined);
+    };
+    const chat = { image_detail_original: true };
+    const accepting = stubUpstreamModel({ ...draft, chat });
+    const rejecting = stubUpstreamModel(draft);
 
-    for (const providerModels of [{ accepting, rejecting }, { rejecting, accepting }]) {
-      const entry = synthesizeCatalogEntry({ ...base, chat: accepting.chat, providerModels }, bundledBase);
+    for (const chatUpstreamModels of [[accepting, rejecting], [rejecting, accepting]]) {
+      const entry = synthesizeCatalogEntry({ ...base, chat }, bundledBase, {}, undefined, { chatUpstreamModels });
       expect(entry.supports_image_detail_original).toBe(false);
     }
   });

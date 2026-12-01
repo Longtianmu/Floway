@@ -6,7 +6,7 @@ import { errorMessage } from '../../lib/error-message';
 
 // Annotated with the gateway's own literal so a bump there fails this
 // assignment instead of silently rejecting every backup the deployment writes.
-export const BACKUP_FILE_VERSION: InferResponseType<typeof api.api.export.$get, 200>['version'] = 25;
+export const BACKUP_FILE_VERSION: InferResponseType<typeof api.api.export.$get, 200>['version'] = 27;
 
 const backupFileSchema = z.object({
   version: z.literal(BACKUP_FILE_VERSION),
@@ -22,7 +22,7 @@ const backupFileSchema = z.object({
     usage: z.array(z.unknown()),
     searchUsage: z.array(z.unknown()),
     upstreamMetrics: z.array(z.unknown()),
-    performance: z.array(z.unknown()).optional(),
+    performance: z.array(z.unknown()).exactOptional(),
     performanceIncluded: z.boolean(),
     searchConfig: z.unknown(),
     siteSettings: z.object({ siteName: z.string().nullable() }).strict(),

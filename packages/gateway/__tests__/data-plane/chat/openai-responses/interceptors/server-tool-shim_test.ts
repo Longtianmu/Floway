@@ -18,15 +18,15 @@ import type { ChatGatewayCtx } from '../../../../../src/data-plane/chat/shared/g
 import { SidecarDomain } from '../../../../../src/data-plane/chat/shared/sidecar-codec.ts';
 import { resolveAlphaSearchDispatcher } from '../../../../../src/data-plane/tools/web-search/alpha-search/upstream.ts';
 import type { AlphaSearchDispatcher } from '../../../../../src/data-plane/tools/web-search/alpha-search/upstream.ts';
-import { resolveConfiguredWebSearchProvider } from '../../../../../src/data-plane/tools/web-search/provider.ts';
+import { resolveConfiguredWebSearchBackend } from '../../../../../src/data-plane/tools/web-search/backend.ts';
 import type {
-  ConfiguredWebSearchProvider,
+  ConfiguredWebSearchBackend,
   WebSearchConfig,
   WebSearchFetchPageRequest,
   WebSearchFetchPageResult,
-  WebSearchProvider,
-  WebSearchProviderRequest,
-  WebSearchProviderResult,
+  WebSearchBackend,
+  WebSearchBackendRequest,
+  WebSearchBackendResult,
 } from '../../../../../src/data-plane/tools/web-search/types.ts';
 import { getRepo, initRepo } from '../../../../../src/repo/index.ts';
 import { InMemoryRepo } from '../../../../repo/memory.ts';
@@ -46,9 +46,9 @@ import type {
   OpenAIResponsesToolChoice,
   OpenAIResponsesWebSearchAction,
 } from '@floway-dev/protocols/openai-responses';
-import { decodeResponseBody, eventResult, type EventResult, type ExecuteResult, type FlagId } from '@floway-dev/provider';
 import { assert, assertEquals, assertFalse, assertRejects, stubModelCandidate } from '@floway-dev/test-utils';
 import { routeOpenAIResponsesViaAnthropicMessages, routeOpenAIResponsesViaOpenAIChatCompletions } from '@floway-dev/translate';
+import { decodeResponseBody, eventResult, type EventResult, type ExecuteResult, type FlagId } from '@floway-dev/upstream';
 
 const withOpenAIResponsesWebSearchShim = withOpenAIResponsesServerToolShim([webSearchServerTool]);
 
@@ -337,14 +337,14 @@ const mkMessageDone = (outputIndex: number, text: string, itemId = `msg_${output
     },
   });
 
-// We replace `resolveConfiguredWebSearchProvider` because real provider
-// construction (`createTavilyWebSearchProvider` etc.) would otherwise
+// We replace `resolveConfiguredWebSearchBackend` because real provider
+// construction (`createTavilyWebSearchBackend` etc.) would otherwise
 // pull in network-hitting backend impls. Tests insert a WebSearchConfig
 // row through the in-memory repo so `loadWebSearchConfig` returns
 // non-default values; the mock then ignores the config and returns a
 // test stub. Tests that need a specific configured state set
 // `mockResolveConfigured.mockReturnValue(...)` per call.
-vi.mock('../../../../../src/data-plane/tools/web-search/provider.ts');
+vi.mock('../../../../../src/data-plane/tools/web-search/backend.ts');
 vi.mock('../../../../../src/data-plane/tools/web-search/alpha-search/upstream.ts');
 
 const mkResponseCompleted = (
@@ -386,18 +386,18 @@ const testTelemetryModelIdentity = {
 };
 
 interface ProviderOverrides {
-  search?: (req: WebSearchProviderRequest) => Promise<WebSearchProviderResult> | WebSearchProviderResult;
+  search?: (req: WebSearchBackendRequest) => Promise<WebSearchBackendResult> | WebSearchBackendResult;
   fetchPage?: (req: WebSearchFetchPageRequest) => Promise<WebSearchFetchPageResult> | WebSearchFetchPageResult;
 }
 
 interface BackendCall {
   kind: 'search' | 'fetchPage';
-  request: WebSearchProviderRequest | WebSearchFetchPageRequest;
+  request: WebSearchBackendRequest | WebSearchFetchPageRequest;
 }
 
-const makeStubProvider = (overrides: ProviderOverrides = {}): { provider: WebSearchProvider; calls: BackendCall[] } => {
+const makeStubProvider = (overrides: ProviderOverrides = {}): { provider: WebSearchBackend; calls: BackendCall[] } => {
   const calls: BackendCall[] = [];
-  const provider: WebSearchProvider = {
+  const provider: WebSearchBackend = {
     async search(request) {
       calls.push({ kind: 'search', request });
       if (overrides.search) return await overrides.search(request);
@@ -432,11 +432,11 @@ const makeStubProvider = (overrides: ProviderOverrides = {}): { provider: WebSea
 };
 
 interface DepsOverrides {
-  configured?: ConfiguredWebSearchProvider;
+  configured?: ConfiguredWebSearchBackend;
   providerOverrides?: ProviderOverrides;
 }
 
-const mockResolveConfigured = vi.mocked(resolveConfiguredWebSearchProvider);
+const mockResolveConfigured = vi.mocked(resolveConfiguredWebSearchBackend);
 const mockResolveAlpha = vi.mocked(resolveAlphaSearchDispatcher);
 
 // Seed a per-test InMemoryRepo and a default tavily search config so
@@ -448,7 +448,7 @@ beforeEach(() => {
   const repo = new InMemoryRepo();
   initRepo(repo);
   void repo.webSearchConfig.save({
-    provider: 'tavily',
+    backend: 'tavily',
     tavily: { apiKey: 'test-key' },
     microsoftWebIq: { apiKey: '' },
     jina: { apiKey: '' },
@@ -457,12 +457,12 @@ beforeEach(() => {
 });
 
 const makeStubDeps = (overrides: DepsOverrides = {}): {
-  backend: { provider: WebSearchProvider; calls: BackendCall[] };
+  backend: { provider: WebSearchBackend; calls: BackendCall[] };
 } => {
   const backend = makeStubProvider(overrides.providerOverrides);
-  const configured: ConfiguredWebSearchProvider = overrides.configured ?? {
+  const configured: ConfiguredWebSearchBackend = overrides.configured ?? {
     type: 'enabled',
-    provider: 'tavily',
+    backend: 'tavily',
     impl: backend.provider,
   };
   mockResolveConfigured.mockReturnValue(configured);
@@ -472,6 +472,9 @@ const makeStubDeps = (overrides: DepsOverrides = {}): {
 interface InvocationOverrides {
   targetApi?: 'openaiResponses' | 'anthropicMessages' | 'openaiChatCompletions';
   enabledFlags?: ReadonlySet<FlagId>;
+  // Drops the default top-level hosted tool so a test can declare tools only
+  // inside input carriers.
+  withoutTools?: true;
   payload?: Partial<OpenAIResponsesPayloadEx>;
 }
 
@@ -488,7 +491,7 @@ const makeInvocation = (overrides: InvocationOverrides = {}): OpenAIResponsesInv
     model: 'claude-x',
     stream: true,
     input: [{ type: 'message', role: 'user', content: 'hi' }],
-    tools: [{ type: 'web_search' }],
+    ...(overrides.withoutTools ? {} : { tools: [{ type: 'web_search' }] }),
     // Opt the wire item into `results` so most tests can inspect them
     // directly; the new include-gating tests explicitly omit this and
     // assert the wire-item shape without `results`.
@@ -604,8 +607,8 @@ test('shim rewrites hosted tools inside additional_tools at their input position
   const inv = makeInvocation({
     targetApi: 'openaiResponses',
     enabledFlags: new Set<FlagId>(['openai-responses-web-search-shim']),
+    withoutTools: true,
     payload: {
-      tools: undefined,
       tool_choice: { type: 'web_search' },
       input: [
         { type: 'message', role: 'user', content: 'before' },
@@ -655,7 +658,7 @@ test('shim propagates filters / user_location / search_context_size to backend',
   await runShimAndDrain(shim, inv, makeGatewayCtx(), script.run);
 
   assertEquals(backend.calls.length, 1);
-  const searchCall = backend.calls[0].request as WebSearchProviderRequest;
+  const searchCall = backend.calls[0].request as WebSearchBackendRequest;
   assertEquals(searchCall.query, 'q1');
   assertEquals(searchCall.maxResults, 40);
   assertEquals(searchCall.allowedDomains, ['allowed.com']);
@@ -755,7 +758,7 @@ test.each([
     return await script.run();
   });
   assertEquals(backend.calls.length, 1);
-  assertEquals((backend.calls[0].request as WebSearchProviderRequest).query, query);
+  assertEquals((backend.calls[0].request as WebSearchBackendRequest).query, query);
   const restored = inputs[1].find(item => item.type === 'function_call');
   assert(restored?.type === 'function_call');
   assertEquals(restored.call_id, 'call_raw');
@@ -972,8 +975,8 @@ test('invalid request registration preserves an upstream error type and null cod
 test('later hosted validation keeps original paths before another tool rewrites the carrier', async () => {
   makeStubDeps();
   const inv = makeInvocation({
+    withoutTools: true,
     payload: {
-      tools: undefined,
       input: [{
         type: 'additional_tools', role: 'developer',
         tools: [
@@ -1705,7 +1708,7 @@ const lastFunctionCallOutput = (input: CanonicalOpenAIResponsesInputItem[]): str
 test('responses target with OpenAI passthrough forwards the complete alpha-search command and settings shapes', async () => {
   makeStubDeps();
   await getRepo().webSearchConfig.save({
-    provider: 'tavily',
+    backend: 'tavily',
     tavily: { apiKey: 'test-key' },
     microsoftWebIq: { apiKey: '' },
     jina: { apiKey: '' },
@@ -1755,7 +1758,7 @@ test('responses target with OpenAI passthrough forwards the complete alpha-searc
 test('responses target preserves a missing-model failure once a search runs', async () => {
   makeStubDeps();
   await getRepo().webSearchConfig.save({
-    provider: 'tavily',
+    backend: 'tavily',
     tavily: { apiKey: 'test-key' },
     microsoftWebIq: { apiKey: '' },
     jina: { apiKey: '' },
@@ -2115,11 +2118,12 @@ test('consumeTurn uses the completed call namespace before executing a hosted to
     id: 'fc_client', call_id: 'call_client', namespace: 'client', name: SHIM_TOOL_NAME,
     arguments: '{"client":true}', status: 'completed',
   };
+  const { namespace: _namespace, ...completedWithoutNamespace } = completed;
   const result = await consumeTurn(framesOf(
     mkResponseCreated(),
     eventFrame<OpenAIResponsesStreamEventEx>({
       type: 'response.output_item.added', output_index: 0,
-      item: { ...completed, namespace: undefined, arguments: '', status: 'in_progress' },
+      item: { ...completedWithoutNamespace, arguments: '', status: 'in_progress' },
     }),
     mkFunctionCallArgsDelta(0, completed.arguments, completed.id),
     mkFunctionCallArgsDone(0, completed.arguments, completed.id),
@@ -2591,10 +2595,12 @@ test('helper echoes distinguish namespaced functions and rewrite hosted allowed_
   const inv = makeInvocation({ payload: { tool_choice: structuredClone(choice) } });
   const qualified = { type: 'function' as const, name: SHIM_TOOL_NAME, namespace: 'client' };
   const { frames } = await runShimAndDrain(withOpenAIResponsesWebSearchShim, inv, makeGatewayCtx(), async () => {
-    assertEquals(inv.payload.tool_choice, { type: 'allowed_tools', mode: 'required', tools: [{ type: 'function', name: SHIM_TOOL_NAME }] });
+    const echoedChoice = inv.payload.tool_choice;
+    assert(echoedChoice !== undefined);
+    assertEquals(echoedChoice, { type: 'allowed_tools', mode: 'required', tools: [{ type: 'function', name: SHIM_TOOL_NAME }] });
     return await scriptedRun([[
       mkResponseCreated(),
-      eventFrame({ type: 'response.completed', response: { ...emptyResult('upstream', 'completed'), tools: [qualified, { type: 'function', name: SHIM_TOOL_NAME }], tool_choice: inv.payload.tool_choice } }),
+      eventFrame({ type: 'response.completed', response: { ...emptyResult('upstream', 'completed'), tools: [qualified, { type: 'function', name: SHIM_TOOL_NAME }], tool_choice: echoedChoice } }),
     ]]).run();
   });
   const tools = findResponseCompleted(frames).response.tools;

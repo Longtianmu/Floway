@@ -135,7 +135,7 @@ const en = {
     },
     upstreams: {
       title: 'Upstreams',
-      description: 'Manage provider routing priority, availability, model catalogs, and connection settings',
+      description: 'Manage upstream routing priority, availability, model catalogs, and connection settings',
       kinds: {
         custom: {
           label: 'Custom',
@@ -260,7 +260,7 @@ const en = {
       editor: {
         readyToSave: {
           title: 'Ready to save',
-          description: 'Save this {{provider}} upstream to load its model catalog.',
+          description: 'Save this {{kind}} upstream to load its model catalog.',
         },
         documentTitleNew: 'New upstream',
         documentTitleEdit: 'Upstream details',
@@ -309,6 +309,15 @@ const en = {
         auth: {
           bearer: 'Bearer Auth',
         },
+        clientProfile: {
+          label: 'Client profile',
+          description: 'Emulate a first-party client’s headers, system prompt, and metadata on non-matching requests while passing genuine client requests through untouched.',
+          claudeCodeEndpointHint: 'Applies only to Anthropic Messages requests. Enable Anthropic Messages under API paths to use this profile.',
+          options: {
+            none: 'None',
+            'claude-code': 'Claude Code',
+          },
+        },
         headers: {
           title: 'Upstream request headers',
           description: 'Each rule decides what one header carries to this upstream. Passthrough forwards the client’s value and is the only behavior that needs the client to send the header; an empty or typed value is written on every request.',
@@ -352,11 +361,12 @@ const en = {
         },
         tabs: {
           label: 'Upstream sections',
+          config: 'Configuration',
           models: 'Models',
           flags: 'Upstream feature flags',
         },
         flags: {
-          intro: 'Upstream behavior varies by provider, API surface, and model. Adjust these defaults only when compatibility requires it.',
+          intro: 'Upstream behavior varies by upstream kind, API surface, and model. Adjust these defaults only when compatibility requires it.',
           inherit: 'Default',
           on: 'On',
           off: 'Off',
@@ -370,23 +380,23 @@ const en = {
           entries: {
             'vendor-deepseek': {
               label: 'DeepSeek Compatibility',
-              description: 'DeepSeek\'s “OpenAI-compatible API” uses non-standard formats for reasoning fields and structured outputs.\nEnable this option to translate requests and responses bidirectionally between the OpenAI canonical format and DeepSeek\'s non-standard format, including translating reasoning controls (`thinking`) and reasoning content (`reasoning_text`), normalizing cached-token usage, and downgrading the unsupported `json_schema` response format to `json_object`.\nEnable this when the upstream is the **DeepSeek Chat Completions API**.',
+              description: 'DeepSeek\'s “OpenAI-compatible API” uses non-standard formats for reasoning fields and structured outputs.\nEnable this option to translate requests and responses bidirectionally between the OpenAI canonical format and DeepSeek\'s non-standard format, including translating reasoning controls (`thinking`) and reasoning content (`reasoning_text`), and downgrading the unsupported `json_schema` response format to `json_object`.\nEnable this when the upstream is the **DeepSeek Chat Completions API**.',
             },
             'vendor-qwen': {
               label: 'Alibaba Cloud Model Studio Compatibility',
               description: 'Alibaba Cloud Model Studio\'s “OpenAI-compatible Chat API” uses a non-standard mechanism for disabling reasoning.\nEnable this option to translate the OpenAI canonical “disable reasoning” request (`reasoning_effort: "none"`) into Qwen\'s top-level field (`enable_thinking: false`).\nEnable this when the upstream is the **Alibaba Cloud Model Studio (Qwen) Chat Completions API**.',
             },
-            'vendor-kimi': {
-              label: 'Kimi Compatibility',
-              description: 'Kimi\'s API uses a non-standard format for cached-token usage statistics.\nEnable this option to normalize the flat cached-token field (`cached_tokens`) in Kimi responses to the OpenAI canonical format (`prompt_tokens_details.cached_tokens`).\nEnable this when the upstream is the **Kimi (Moonshot AI) Chat Completions API**.',
+            'vendor-mistral': {
+              label: 'Mistral Compatibility',
+              description: 'Mistral\'s Chat Completions API rejects every request field its schema does not define (`422 extra_forbidden`), such as `stream_options.continuous_usage_stats` or a replayed assistant turn\'s `reasoning_content`.\nEnable this option to send only the fields Mistral\'s API defines, moving `max_completion_tokens` to Mistral\'s `max_tokens` and leaving out the client\'s `metadata`.\nEnable this when the upstream is the **Mistral Chat Completions API**.',
             },
             'anthropic-messages-web-search-shim': {
               label: 'Anthropic Messages Web Search Shim',
-              description: 'The Anthropic Messages API includes web search capabilities, but this upstream may not support search.\nEnable this option to handle web search tool calls through the search provider configured in Floway instead of forwarding them to the upstream.\nThis option is treated as enabled when the upstream does not provide the Anthropic Messages API.',
+              description: 'The Anthropic Messages API includes web search capabilities, but this upstream may not support search.\nEnable this option to handle web search tool calls through the search backend configured in Floway instead of forwarding them to the upstream.\nThis option is treated as enabled when the upstream does not provide the Anthropic Messages API.',
             },
             'openai-responses-web-search-shim': {
               label: 'OpenAI Responses Web Search Shim',
-              description: 'The OpenAI Responses API includes web search capabilities, but this upstream may not support search.\nEnable this option to handle web search (`web_search`) tool calls through the search provider configured in Floway instead of forwarding them to the upstream.\nThis option is treated as enabled when the upstream does not provide the OpenAI Responses API.',
+              description: 'The OpenAI Responses API includes web search capabilities, but this upstream may not support search.\nEnable this option to handle web search (`web_search`) tool calls through the search backend configured in Floway instead of forwarding them to the upstream.\nThis option is treated as enabled when the upstream does not provide the OpenAI Responses API.',
             },
             'openai-responses-image-generation-shim': {
               label: 'OpenAI Responses Image Generation Shim',
@@ -394,7 +404,7 @@ const en = {
             },
             'openai-responses-collaboration-shim': {
               label: 'OpenAI Responses Collaboration Shim',
-              description: 'Uses plaintext Codex collaboration messages through an ordinary tool namespace. Enabled by default for every provider; disable it for an upstream or model that should use its native collaboration contract.',
+              description: 'Uses plaintext Codex collaboration messages through an ordinary tool namespace. Enabled by default for every upstream; disable it for an upstream or model that should use its native collaboration contract.',
             },
             'openai-responses-agent-message-shim': {
               label: 'OpenAI Responses Agent Message Shim',
@@ -435,6 +445,10 @@ const en = {
             'rewrite-disallowed-mid-conv-system-to-user': {
               label: 'Rewrite Disallowed system Roles to user',
               description: 'Some models, such as Claude, allow inline `system` messages only at a turn boundary: a content-bearing system group must follow a `user` turn or a server-tool continuation, then precede an `assistant` turn or end the request.\nWhen this option is enabled, Floway preserves valid inline system messages and rewrites only content-bearing system messages in disallowed positions to `user`. Directive-only system messages remain unchanged.',
+            },
+            'rewrite-all-system-to-user': {
+              label: 'Rewrite All system Roles to user',
+              description: 'When this option is enabled, Floway rewrites all `system` and `developer` instructions as `user` messages before sending the request upstream. Non-empty top-level system instructions move to a leading `user` message. Floway sends an empty leading system instruction when it moves a top-level instruction or when the conversation did not originally start with a `user` message.',
             },
             'rewrite-developer-to-system': {
               label: 'Rewrite developer Roles to system',
@@ -700,7 +714,7 @@ const en = {
           title: 'Save changes before fetching models?',
           message: 'Model discovery uses the saved upstream configuration.',
           saveAndFetch: 'Save and fetch models',
-          unsavedCredential: 'Apply credential changes using the provider controls before saving.',
+          unsavedCredential: 'Apply credential changes using the upstream controls before saving.',
         },
       },
     },
@@ -1074,7 +1088,7 @@ const en = {
       },
       generation: {
         reasoningEffort: 'Reasoning effort',
-        providerDefault: 'Provider default',
+        upstreamDefault: 'Upstream default',
       },
       customJsonHint: 'Protocol-native fields override the controls above.',
       errors: {
@@ -1210,11 +1224,11 @@ const en = {
     },
     search: {
       title: 'Search',
-      heading: 'Search Provider',
-      description: 'Configure web search providers for Anthropic Messages / OpenAI Responses API tool calling',
-      providerLabel: 'Provider',
-      providerHint: 'The service that answers web search tool calls',
-      provider: {
+      heading: 'Search Backend',
+      description: 'Configure web search backends for Anthropic Messages / OpenAI Responses API tool calling',
+      backendLabel: 'Backend',
+      backendHint: 'The service that answers web search tool calls',
+      backend: {
         disabled: 'Disabled',
         tavily: 'Tavily',
         microsoftWebIq: 'Microsoft Web IQ',
@@ -1244,7 +1258,7 @@ const en = {
         ok: 'OK',
         error: 'Error',
       },
-      testedProvider: 'Provider: {{provider}}',
+      testedBackend: 'Backend: {{backend}}',
       testedQuery: 'Query: {{query}}',
       testSuccess: 'Connection test successful - {{count, number}} results returned.',
       testFailed: 'Test failed',
@@ -1547,6 +1561,8 @@ const en = {
       exportRecord: 'Export record',
       search: 'Search ID, model, path, upstream, status or error',
       failuresOnly: 'Failures only',
+      tools: 'Filters',
+      toolsActive: 'Filters ({{active}})',
       applyFilters: 'Search history',
       selectExport: 'Select for export',
       exportCombined: 'Combined JSON',
@@ -1592,11 +1608,28 @@ const en = {
         },
       },
       charts: {
+        displayOptions: {
+          label: 'Display options',
+          mergeModelVariants: 'Merge model variants',
+          foldSmallSeries: 'Fold small series into Other',
+          saveFailed: 'Could not save preference: {{error}}',
+        },
         series: {
           all: 'Show all series',
           invert: 'Invert series selection',
           none: 'Hide all series',
           toggleHint: 'Click to toggle. Shift-click or double-click to isolate.',
+          other: 'Other',
+          otherCount_one: 'Other ({{count, number}})',
+          otherCount_other: 'Other ({{count, number}})',
+          otherPartial: 'Other ({{visible, number}}/{{count, number}})',
+          otherToggleHint: 'Click to toggle all. Shift-click or double-click to isolate.',
+          expandOther: 'Expand',
+          collapseOther: 'Collapse',
+          listSeparator: ', ',
+          includes: '<strong>Includes:</strong> {{members}}',
+          includesTruncated_one: '<strong>Includes:</strong> {{members}} and {{count, number}} more',
+          includesTruncated_other: '<strong>Includes:</strong> {{members}} and {{count, number}} more',
         },
       },
       usage: {
@@ -1645,7 +1678,7 @@ const en = {
         },
         charts: {
           search: 'Search Usage',
-          searchWithProvider: 'Search Usage ({{provider}})',
+          searchWithBackend: 'Search Usage ({{backend}})',
         },
         metrics: {
           requests: 'Requests',
@@ -1665,6 +1698,8 @@ const en = {
         empty: 'No performance records in this range',
         actions: {
           refresh: 'Refresh performance',
+          refreshBreakdown: 'Loading performance breakdown',
+          retryBreakdown: 'Retry',
         },
         apiKeyScopeInfo: 'API key grouping and filters include only keys owned by your account. Choosing By API Key sets User to Only me; choosing another user clears API key filters and returns to By Model.',
         apiKeyScopeLabel: 'About API key telemetry scope',
@@ -1858,6 +1893,7 @@ const en = {
           message: 'Delete {{username}}? Their sessions will be revoked and their API keys will stop working.',
         },
         createdDefaultKey: 'A Default API key is created with each new user.',
+        createdWithoutAccess: 'No group is selected: this user will not be able to use any upstream until they join a group or are granted access in Permissions.',
       },
       groups: {
         createdAt: 'Created {{date}}',

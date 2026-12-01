@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clientLoader } from '../../src/routes/dashboard-monitor-performance';
 import { useAuthStore } from '../../src/stores/auth-store';
 import { stubLocalStorage } from '../local-storage-stub';
+import { defaultUserPreferences } from '@floway-dev/protocols/browser';
 
 stubLocalStorage();
 
@@ -14,19 +15,20 @@ afterEach(() => {
 // The gateway admin-gates every /api/upstreams route; an operator's session
 // gets 403 there while the overview supplies the authorized upstream metadata.
 const gatewayForOperator = (input: RequestInfo | URL) => {
-  const path = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, 'http://localhost').pathname;
+  const { pathname: path, searchParams } = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, 'http://localhost');
   if (path === '/api/upstreams') return Promise.resolve(Response.json({ error: 'Admin privileges required' }, { status: 403 }));
   if (path === '/api/runtime-info') return Promise.resolve(Response.json({ kind: 'node', runtimeLocation: 'LOCAL' }));
   return Promise.resolve(Response.json({
-    series: [], axes: { none: [], model: [], upstream: [], operation: [], runtimeLocation: [], keyId: [], userId: [] },
-    dimensionValues: { models: [], upstreams: [], operations: [], runtimeLocations: [], userIds: [], keyIds: [] },
+    reset: true, start: searchParams.get('start'), end: searchParams.get('end'), cursor: searchParams.get('start'),
+    buckets: [], edges: { ttft_ms: [], tpot_us: [] }, scope: { actorId: 2, ownedKeyIds: [], visibility: { userIds: [2], upstreamIds: ['up-1'] } },
+    metadataVisibility: { complete: false, userIds: [2], upstreamIds: ['up-1'] },
     users: [], upstreams: [{ id: 'up-1', name: 'Copilot seat', hue: 210 }], keys: [],
   }));
 };
 
 describe('where the performance page reads upstream names from', () => {
   it('names an upstream for an operator, whose session may not read the admin upstream list', async () => {
-    useAuthStore.getState().primeFromLogin({ token: 'operator-session', user: { id: 2, username: 'operator', isAdmin: false, canViewPermissions: true, canViewUpstreams: true, preferences: { quotaDisplay: 'remaining', language: null, uiTextEditor: false } } });
+    useAuthStore.getState().primeFromLogin({ token: 'operator-session', user: { id: 2, username: 'operator', isAdmin: false, canViewPermissions: true, canViewUpstreams: true, preferences: { ...defaultUserPreferences } } });
     vi.stubGlobal('fetch', vi.fn(gatewayForOperator));
 
     const data = await clientLoader({ request: new Request('http://localhost/dashboard/monitor/performance') } as never);
@@ -36,7 +38,7 @@ describe('where the performance page reads upstream names from', () => {
   });
 
   it('re-reads a Node overview after removing stale Region URL state', async () => {
-    useAuthStore.getState().primeFromLogin({ token: 'operator-session', user: { id: 2, username: 'operator', isAdmin: false, canViewPermissions: true, canViewUpstreams: true, preferences: { quotaDisplay: 'remaining', language: null, uiTextEditor: false } } });
+    useAuthStore.getState().primeFromLogin({ token: 'operator-session', user: { id: 2, username: 'operator', isAdmin: false, canViewPermissions: true, canViewUpstreams: true, preferences: { ...defaultUserPreferences } } });
     const fetch = vi.fn(gatewayForOperator);
     vi.stubGlobal('fetch', fetch);
 
@@ -49,7 +51,7 @@ describe('where the performance page reads upstream names from', () => {
   });
 
   it('preserves Region state when runtime capability cannot be determined', async () => {
-    useAuthStore.getState().primeFromLogin({ token: 'operator-session', user: { id: 2, username: 'operator', isAdmin: false, canViewPermissions: true, canViewUpstreams: true, preferences: { quotaDisplay: 'remaining', language: null, uiTextEditor: false } } });
+    useAuthStore.getState().primeFromLogin({ token: 'operator-session', user: { id: 2, username: 'operator', isAdmin: false, canViewPermissions: true, canViewUpstreams: true, preferences: { ...defaultUserPreferences } } });
     const fetch = vi.fn((input: RequestInfo | URL) => {
       const path = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, 'http://localhost').pathname;
       return path === '/api/runtime-info'

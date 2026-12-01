@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { chargeUserQuota } from '../../../src/user-quotas/accounting.ts';
 import { saveUpstreamForTest } from '../../repo/upstreams.ts';
 import { buildChatGPTUpstreamRecord, requestApp, setupAppTest } from '../../test-utils/app.ts';
-import { putChatGPTQuota } from '@floway-dev/provider-chatgpt';
+import { putChatGPTQuota } from '@floway-dev/upstream-chatgpt';
 
 it('lets admins manage quotas while users can only read their own usage', async () => {
   const { repo, adminSession, apiKey } = await setupAppTest();

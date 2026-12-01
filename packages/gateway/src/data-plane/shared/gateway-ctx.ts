@@ -5,7 +5,7 @@ import { apiKeyFromContext, type AuthedContext, effectiveUpstreamIdsFromContext,
 import type { User } from '../../repo/types.ts';
 import { getRuntimeLocation } from '../../runtime/runtime-info.ts';
 import type { BackgroundScheduler } from '@floway-dev/platform';
-import type { PerformanceTelemetryContext } from '@floway-dev/provider';
+import type { PerformanceTelemetryContext } from '@floway-dev/upstream';
 
 // Per-attempt timing and performance attribution. `timing` keeps its identity
 // across candidate resets because the dump accumulator reads the same object.
@@ -21,9 +21,9 @@ export interface GatewayCtx {
   readonly requestStartedAt: number;
   readonly upstreamIds: readonly string[] | null;
   readonly randomizeUpstreams: boolean;
-  readonly abortSignal?: AbortSignal;
+  readonly abortSignal?: AbortSignal | undefined;
   readonly wantsStream: boolean;
-  readonly downstreamAbortController?: AbortController;
+  readonly downstreamAbortController?: AbortController | undefined;
   readonly backgroundScheduler: BackgroundScheduler;
   readonly attempt: AttemptState;
   // The deployment colo / region, used both as the `runtimeLocation`

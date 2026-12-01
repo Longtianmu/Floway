@@ -16,7 +16,12 @@ interface AccessBucket {
   id: number;
 }
 
-const valueRank = (value: NonNullable<AccessValues[AccessPermission]>) => typeof value === 'boolean' ? Number(value) : upstreamEditLevelRank[value];
+interface EligibleAccessRow<Permission extends AccessPermission> {
+  record: AccessRecord;
+  value: NonNullable<AccessValues[Permission]>;
+}
+
+const valueRank = (value: Required<AccessValues>[AccessPermission]) => typeof value === 'boolean' ? Number(value) : upstreamEditLevelRank[value];
 // A concrete user outranks membership scopes; exact model ids and regexes share
 // one ordered level. Only model-pattern precedence is operator-controlled.
 const precedenceDepth = (scope: AccessScope) => scope.kind === 'user' ? 3 : accessScopeDepth(scope);
@@ -24,28 +29,30 @@ const isSelfUserScope = (scope: ResolveScope, subjectUserId?: number): boolean =
   scope.kind === 'user' && scope.userId === subjectUserId;
 const isGroupScope = (scope: AccessScope): boolean => scope.kind === 'group';
 
-const eligibleRows = (bucket: AccessBucket, target: ResolveScope, permission: AccessPermission, targetGroups: ReadonlySet<number>): PreparedAccessRecord[] =>
-  bucket.rows.filter(row => row.record.values[permission] !== undefined
-    && !(target.kind === 'user' && isGroupScope(row.record.scope)
-      && (!groupRuleAppliesToMembers[permission] || targetGroups.size === 0)));
+const eligibleRows = <Permission extends AccessPermission>(bucket: AccessBucket, target: ResolveScope, permission: Permission, targetGroups: ReadonlySet<number>): EligibleAccessRow<Permission>[] =>
+  bucket.rows.flatMap(({ record }) => {
+    const value = record.values[permission];
+    if (value === undefined || (target.kind === 'user' && isGroupScope(record.scope)
+      && (!groupRuleAppliesToMembers[permission] || targetGroups.size === 0))) return [];
+    return [{ record, value }];
+  });
 
-const selectRepresentative = (rows: readonly PreparedAccessRecord[], permission: AccessPermission) => {
+const selectRepresentative = <Permission extends AccessPermission>(rows: readonly EligibleAccessRow<Permission>[]) => {
   const personal = rows.filter(row => row.record.principal.kind === 'user');
   const winners = personal.length > 0 ? personal : rows;
-  const representative = winners.reduce((best, row) =>
-    valueRank(row.record.values[permission]!) > valueRank(best.record.values[permission]!) ? row : best);
+  const representative = winners.reduce((best, row) => valueRank(row.value) > valueRank(best.value) ? row : best);
   return { winners, representative };
 };
 
-const winningSelection = (
+const winningSelection = <Permission extends AccessPermission>(
   buckets: readonly AccessBucket[],
   target: ResolveScope,
-  permission: AccessPermission,
+  permission: Permission,
   targetGroups: ReadonlySet<number>,
 ) => {
   for (const bucket of buckets) {
     const rows = eligibleRows(bucket, target, permission, targetGroups);
-    if (rows.length > 0) return selectRepresentative(rows, permission);
+    if (rows.length > 0) return selectRepresentative(rows);
   }
   return null;
 };
@@ -60,12 +67,10 @@ const resolveBuckets = (
   const applicable = prepared.filter(row => applicableIds.has(row.record.id));
   const decisions = new Map<number, PermissionDecisions>(applicable.map(({ record }) => [record.id, {}]));
   const values: AccessValues = {};
-  for (const permission of permissionsForScope(scope)) {
+  const resolvePermission = <Permission extends AccessPermission>(permission: Permission, fallback: NonNullable<AccessValues[Permission]>) => {
     const selection = winningSelection(buckets, scope, permission, targetGroups);
-    const representative = selection?.representative ?? null;
-    if (permission === 'Upstream.Edit') values[permission] = representative === null ? 'off' : representative.record.values[permission];
-    else values[permission] = representative === null ? false : representative.record.values[permission];
-    if (selection === null) continue;
+    values[permission] = selection === null ? fallback : selection.representative.value;
+    if (selection === null) return;
     const active = new Set(selection.winners.map(row => row.record.id));
     for (const { record } of applicable) {
       if (record.values[permission] === undefined) continue;
@@ -75,13 +80,26 @@ const resolveBuckets = (
         ? { kind: 'effective' }
         : { kind: 'overridden', by: selection.representative.record };
     }
+  };
+  for (const permission of permissionsForScope(scope)) {
+    if (permission === 'Upstream.Edit') resolvePermission(permission, 'off');
+    else resolvePermission(permission, false);
   }
   return { values, records: applicable.map(({ record }) => record), decisions: [...decisions].map(([recordId, permissions]) => ({ recordId, permissions })) };
 };
 
+export interface ModelUsePlan {
+  readonly globalAllowed: boolean;
+  readonly candidateUpstreamIds: ReadonlySet<string>;
+  readonly deniedUpstreamIds: ReadonlySet<string>;
+  readonly upstreamsWithModelRules: ReadonlySet<string>;
+  readonly upstreamsWithModelGrants: ReadonlySet<string>;
+}
+
 export interface AccessResolver {
   resolve(scope: ResolveScope, evaluation: AccessEvaluation): AccessResolution;
   satisfies(scope: ResolveScope, requirement: AccessRequirement, evaluation: AccessEvaluation): boolean;
+  planModelUse(evaluation: AccessEvaluation): ModelUsePlan;
 }
 
 export const createAccessResolver = (records: readonly AccessRecord[]): AccessResolver => {
@@ -133,49 +151,123 @@ export const createAccessResolver = (records: readonly AccessRecord[]): AccessRe
   }
   for (const rows of modelBuckets.values()) rows.sort((left, right) => left.order - right.order || left.id - right.id);
   const candidates = (scope: ResolveScope, targetGroups: ReadonlySet<number>, self: boolean): AccessBucket[] => {
-    const result: Array<AccessBucket | undefined> = [];
     switch (scope.kind) {
-    case 'upstream': result.push(upstreamBuckets.get(scope.upstreamId), upstreamsBucket); break;
+    case 'upstream': {
+      const out: AccessBucket[] = [];
+      const upstreamBucket = upstreamBuckets.get(scope.upstreamId);
+      if (upstreamBucket !== undefined) out.push(upstreamBucket);
+      if (upstreamsBucket !== undefined) out.push(upstreamsBucket);
+      return out;
+    }
     case 'upstreamModel': {
-      const targetKey = accessScopeKey(scope);
-      result.push(
-        ...(modelBuckets.get(scope.upstreamId) ?? []).filter(bucket => bucket.scope.kind === 'upstreamModel'
-          && (scope.model.kind === 'regex'
-            ? bucket.scopeKey === targetKey
-            : bucket.scope.model.kind === 'exact'
-              ? bucket.scope.model.value === scope.model.value
-              : bucket.regex!.test(scope.model.value))),
-        upstreamBuckets.get(scope.upstreamId),
-        upstreamsBucket,
-      );
-      break;
+      // `modelBuckets` rows are pre-sorted by `(order, id)` and outrank the
+      // `upstream` and `upstreams` scopes per `accessScopeDepth`, so no per-check sort is needed.
+      const out: AccessBucket[] = [];
+      const rows = modelBuckets.get(scope.upstreamId);
+      if (rows !== undefined) {
+        if (scope.model.kind === 'regex') {
+          const targetKey = accessScopeKey(scope);
+          for (const bucket of rows) {
+            if (bucket.scopeKey === targetKey) out.push(bucket);
+          }
+        } else {
+          const modelValue = scope.model.value;
+          for (const bucket of rows) {
+            if (bucket.scope.kind === 'upstreamModel'
+              && (bucket.scope.model.kind === 'exact'
+                ? bucket.scope.model.value === modelValue
+                : bucket.regex!.test(modelValue))) {
+              out.push(bucket);
+            }
+          }
+        }
+      }
+      const upstreamBucket = upstreamBuckets.get(scope.upstreamId);
+      if (upstreamBucket !== undefined) out.push(upstreamBucket);
+      if (upstreamsBucket !== undefined) out.push(upstreamsBucket);
+      return out;
     }
-    case 'user': result.push(
-      self ? selfBucket : undefined,
-      userBuckets.get(scope.userId),
-      ...[...targetGroups].map(id => groupBuckets.get(id)),
-      usersBucket,
-    ); break;
-    case 'group': result.push(groupBuckets.get(scope.groupId), groupsBucket); break;
-    case 'upstreams': result.push(upstreamsBucket); break;
-    case 'users': result.push(usersBucket); break;
-    case 'groups': result.push(groupsBucket); break;
+    case 'group': {
+      const out: AccessBucket[] = [];
+      const groupBucket = groupBuckets.get(scope.groupId);
+      if (groupBucket !== undefined) out.push(groupBucket);
+      if (groupsBucket !== undefined) out.push(groupsBucket);
+      return out;
     }
-    return result.filter((value): value is AccessBucket => value !== undefined)
-      .toSorted((left, right) => precedenceDepth(right.scope) - precedenceDepth(left.scope)
-        || (left.scope.kind === 'upstreamModel' && right.scope.kind === 'upstreamModel'
-          ? left.order - right.order || left.id - right.id
-          : left.scopeKey.localeCompare(right.scopeKey, 'en', { numeric: true })));
+    case 'upstreams': return upstreamsBucket !== undefined ? [upstreamsBucket] : [];
+    case 'users': return usersBucket !== undefined ? [usersBucket] : [];
+    case 'groups': return groupsBucket !== undefined ? [groupsBucket] : [];
+    case 'user': {
+      const result: Array<AccessBucket | undefined> = [
+        self ? selfBucket : undefined,
+        userBuckets.get(scope.userId),
+        ...[...targetGroups].map(id => groupBuckets.get(id)),
+        usersBucket,
+      ];
+      return result.filter((value): value is AccessBucket => value !== undefined)
+        .toSorted((left, right) => precedenceDepth(right.scope) - precedenceDepth(left.scope)
+          || left.scopeKey.localeCompare(right.scopeKey, 'en', { numeric: true }));
+    }
+    }
   };
   const candidatesFor = (scope: ResolveScope, evaluation: AccessEvaluation): AccessBucket[] =>
     candidates(scope, evaluation.targetGroups, isSelfUserScope(scope, evaluation.subjectUserId));
+  const satisfies = (scope: ResolveScope, requirement: AccessRequirement, evaluation: AccessEvaluation): boolean => {
+    const selection = winningSelection(candidatesFor(scope, evaluation), scope, requirement.permission, evaluation.targetGroups);
+    return selection !== null && accessValueSatisfied(selection.representative.value, requirement);
+  };
   return {
     resolve(scope, evaluation) {
       return resolveBuckets(prepared, candidatesFor(scope, evaluation), scope, evaluation.targetGroups);
     },
-    satisfies(scope, requirement, evaluation) {
-      const selection = winningSelection(candidatesFor(scope, evaluation), scope, requirement.permission, evaluation.targetGroups);
-      return selection !== null && accessValueSatisfied(selection.representative.record.values[requirement.permission], requirement);
+    satisfies,
+    planModelUse(evaluation) {
+      const requirement: AccessRequirement = { permission: 'Model.Use' };
+      const globalAllowed = satisfies({ kind: 'upstreams' }, requirement, evaluation);
+      const upstreamsWithModelRules = new Set<string>();
+      const upstreamsWithModelGrants = new Set<string>();
+      for (const [upstreamId, buckets] of modelBuckets) {
+        let hasRule = false;
+        let hasGrant = false;
+        for (const bucket of buckets) {
+          for (const { record } of bucket.rows) {
+            const value = record.values['Model.Use'];
+            if (value !== undefined) {
+              hasRule = true;
+              if (value === true) hasGrant = true;
+            }
+          }
+        }
+        if (hasRule) upstreamsWithModelRules.add(upstreamId);
+        if (hasGrant) upstreamsWithModelGrants.add(upstreamId);
+      }
+
+      const candidateUpstreamIds = new Set<string>();
+      const deniedUpstreamIds = new Set<string>();
+      if (!globalAllowed) {
+        for (const upstreamId of upstreamBuckets.keys()) {
+          if (satisfies({ kind: 'upstream', upstreamId }, requirement, evaluation)) {
+            candidateUpstreamIds.add(upstreamId);
+          }
+        }
+        for (const upstreamId of upstreamsWithModelGrants) {
+          candidateUpstreamIds.add(upstreamId);
+        }
+      } else {
+        for (const upstreamId of upstreamBuckets.keys()) {
+          if (!satisfies({ kind: 'upstream', upstreamId }, requirement, evaluation) && !upstreamsWithModelGrants.has(upstreamId)) {
+            deniedUpstreamIds.add(upstreamId);
+          }
+        }
+      }
+
+      return {
+        globalAllowed,
+        candidateUpstreamIds,
+        deniedUpstreamIds,
+        upstreamsWithModelRules,
+        upstreamsWithModelGrants,
+      };
     },
   };
 };
@@ -192,7 +284,7 @@ export const resolveEffectiveAssignments = ({ records, scope, targetGroups, isAd
   scope: ResolveScope;
   targetGroups: ReadonlySet<number>;
   isAdmin: boolean;
-  subjectUserId?: number;
+  subjectUserId?: number | undefined;
 }): AccessResolution => {
   const resolution = resolveAssignments(records, scope, { targetGroups, subjectUserId });
   if (isAdmin) return { ...resolution, values: administratorAccessValues(scope), decisions: [] };

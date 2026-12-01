@@ -1,8 +1,8 @@
 import { test } from 'vitest';
 
 import { upstreamRecordToJson } from '../../../src/control-plane/upstreams/serialize.ts';
-import type { UpstreamRecord } from '@floway-dev/provider';
 import { assertEquals } from '@floway-dev/test-utils';
+import type { UpstreamRecord } from '@floway-dev/upstream';
 
 const timestamp = '2026-04-29T00:00:00.000Z';
 
@@ -19,7 +19,6 @@ const custom: UpstreamRecord = {
   disabledPublicModelIds: [],
   proxyFallbackList: [],
   modelPrefix: null,
-  modelsCache: null,
   hue: 210,
   config: {
     baseUrl: 'https://api.example.com',
@@ -27,7 +26,6 @@ const custom: UpstreamRecord = {
     apiKey: 'sk-secret-token-12345',
     endpoints: { openaiChatCompletions: {}, openaiResponses: {} },
     modelsFetch: { enabled: true, authStyle: 'bearer', endpoint: '/models' },
-    models: [{ upstreamModelId: 'gpt-prod', kind: 'chat', endpoints: { openaiChatCompletions: {} } }],
   },
   state: null,
 };
@@ -80,7 +78,6 @@ const chatgptBase = (overrides: { config?: unknown; state?: unknown }): Upstream
   disabledPublicModelIds: [],
   proxyFallbackList: [],
   modelPrefix: null,
-  modelsCache: null,
   hue: 210,
   config: overrides.config ?? { accounts: [{ email: 'a@example.com', chatgptAccountId: 'account', chatgptUserId: 'user', planType: 'plus' }] },
   state: overrides.state ?? null,
@@ -110,4 +107,19 @@ test('upstreamRecordToJson exposes ChatGPT capability and bearer timing without 
   assertEquals(account.refresh_token_set, false);
   assertEquals(account.accessToken, { expiresAt: null, refreshedAt: timestamp });
   assertEquals(JSON.stringify(result).includes('bearer-secret'), false);
+});
+
+test('upstreamRecordToJson preserves optional custom clientProfile when set and omits it when absent', () => {
+  const withoutProfile = upstreamRecordToJson(custom);
+  assertEquals(withoutProfile.kind, 'custom');
+  if (withoutProfile.kind !== 'custom') throw new Error('Expected custom record');
+  assertEquals('clientProfile' in withoutProfile.config, false);
+
+  const withProfile = upstreamRecordToJson({
+    ...custom,
+    config: { ...(custom.config as Record<string, unknown>), clientProfile: 'claude-code' },
+  });
+  assertEquals(withProfile.kind, 'custom');
+  if (withProfile.kind !== 'custom') throw new Error('Expected custom record');
+  assertEquals(withProfile.config.clientProfile, 'claude-code');
 });

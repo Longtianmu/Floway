@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { decimalStringIsZero, parseNonNegativeDecimalString } from '@floway-dev/protocols/common';
-import { normalizeUpstreamMetricIdentity } from '@floway-dev/provider';
+import { normalizeUpstreamMetricIdentity } from '@floway-dev/upstream';
 
 const upstreamId = z.string().min(1);
 const userId = z.number().int().positive();

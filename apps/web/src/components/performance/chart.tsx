@@ -1,6 +1,5 @@
 import { LineChart, type CustomizedCalloutData } from '@fluentui/react-charts';
-import { useCallback, useMemo } from 'react';
-import type { ReactElement } from 'react';
+import { useCallback, useMemo, type ReactElement, type ReactNode } from 'react';
 
 import type { PerformancePlot, PerformanceChartPointDetails } from './plot';
 import { fluentComponents } from '../../fluent';
@@ -13,7 +12,7 @@ import { chartTickValues, formatAxisDate, formatCalloutTitle } from '../charts/d
 import { useChartFrame } from '../charts/frame-styles';
 import { ChartHost } from '../charts/host';
 import { FluentChartPointMarkers } from '../charts/point-markers';
-import { ChartSection } from '../charts/section';
+import { ChartSection, type ChartSectionOther } from '../charts/section';
 import type { ChartSeries } from '../charts/series-legends';
 import { visibleSeriesData } from '../charts/series-selection';
 import { ScrollArea } from '../ui/scroll-area';
@@ -44,9 +43,33 @@ const usePerformanceChartStyles = makeStyles({
     '& circle[id*="staticHighlightCircle"]': { visibility: 'hidden' },
   },
 });
-export function PerformanceChartSection({ chart, hidden, onHiddenChange, title }: { chart: PerformancePlot; hidden: Set<string>; onHiddenChange: (next: Set<string>) => void; title: string }) {
+export function PerformanceChartSection({
+  actions,
+  chart,
+  hidden,
+  onHiddenChange,
+  other,
+  title,
+}: {
+  actions?: ReactNode;
+  chart: PerformancePlot;
+  hidden: Set<string>;
+  onHiddenChange: (next: Set<string>) => void;
+  other?: ChartSectionOther | undefined;
+  title: string;
+}) {
   const { t } = useTranslation();
-  return <ChartSection controlsLabel={t('monitoring.performance.series.label')} emptyText={t('monitoring.performance.empty')} entries={chart.entries} hidden={hidden} onHiddenChange={onHiddenChange} title={title}>
+  return <ChartSection
+    actions={actions}
+    controlsLabel={t('monitoring.performance.series.label')}
+    emptyText={t('monitoring.performance.empty')}
+    entries={chart.entries}
+    hidden={hidden}
+    onHiddenChange={onHiddenChange}
+    other={other}
+    title={title}
+    weights={chart.weights}
+  >
     <PerformanceChart chart={chart} hidden={hidden} />
   </ChartSection>;
 }
@@ -62,6 +85,7 @@ function PerformanceChart({ chart, hidden }: { chart: PerformancePlot; hidden: S
   const entryByLegend = useMemo(() => new Map(chart.entries.map(entry => [entry.legend, entry])), [chart.entries]);
   const visibleData = useMemo(() => visibleSeriesData(chart.entries, chart.data, hidden), [chart.data, chart.entries, hidden]);
   const values = visibleData.lineChartData?.flatMap(series => series.data.map(point => point.y).filter((value): value is number => typeof value === 'number' && value > 0)) ?? [];
+  const yRange = values.length ? { yMaxValue: Math.max(...values), yMinValue: Math.min(...values) } : {};
   const labelByTime = useMemo(() => new Map(chart.buckets.map(bucket => [bucket.date.getTime(), bucket.label])), [chart.buckets]);
   const callout = useCallback((props?: CustomizedCalloutData): ReactElement | null => !props?.values.length
     ? null
@@ -74,7 +98,7 @@ function PerformanceChart({ chart, hidden }: { chart: PerformancePlot; hidden: S
 
   return <ChartHost className={chartStyles.root} emptyText={t('monitoring.performance.empty')} hasData={Boolean(visibleData.lineChartData?.length)}>
     {({ element, size }) => <>
-      <LineChart styles={chartRootStyles} customDateTimeFormatter={formatAxisDate} data={visibleData} enablePerfOptimization height={size.height} hideLegend margins={chartMargins} onRenderCalloutPerStack={callout} tickValues={chartTickValues(chart.buckets).map(bucket => bucket.date)} width={size.width} xAxistickSize={-Math.max(0, size.height - chartMargins.top - chartMargins.bottom)} yAxisTickFormat={(value: number) => labelledOnLogAxis(value) ? formatter(value) : ''} yMaxValue={values.length ? Math.max(...values) : undefined} yMinValue={values.length ? Math.min(...values) : undefined} yScaleType="log" />
+      <LineChart styles={chartRootStyles} customDateTimeFormatter={formatAxisDate} data={visibleData} enablePerfOptimization height={size.height} hideLegend margins={chartMargins} onRenderCalloutPerStack={callout} tickValues={chartTickValues(chart.buckets).map(bucket => bucket.date)} width={size.width} xAxistickSize={-Math.max(0, size.height - chartMargins.top - chartMargins.bottom)} yAxisTickFormat={(value: number) => labelledOnLogAxis(value) ? formatter(value) : ''} {...yRange} yScaleType="log" />
       <FluentChartPointMarkers data={visibleData} element={element} form="line" />
     </>}
   </ChartHost>;

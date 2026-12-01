@@ -1,11 +1,11 @@
 import { estimateCycleQuota, type CycleQuota } from './cycle-quota.ts';
 import { checkMany } from '../../access-control/check.ts';
-import { metricDisplayResolverForKind } from '../../data-plane/providers/registry.ts';
+import { metricDisplayResolverForKind } from '../../data-plane/upstreams/registry.ts';
 import { userFromContext, type AuthedContext } from '../../middleware/auth.ts';
 import type { CtxWithQuery } from '../../middleware/zod-validator.ts';
 import { getRepo } from '../../repo/index.ts';
 import type { upstreamMetricsQuery, upstreamResetCyclesQuery } from '../schemas.ts';
-import { upstreamMetricIdentityKey, type UpstreamMetricDisplay, type UpstreamMetricIdentity } from '@floway-dev/provider';
+import { upstreamMetricIdentityKey, type UpstreamMetricDisplay, type UpstreamMetricIdentity } from '@floway-dev/upstream';
 
 const auditableUpstream = async (c: AuthedContext, upstreamId: string) => {
   const [allowed] = await checkMany(userFromContext(c), [{
@@ -46,7 +46,7 @@ export const upstreamResetCycles = async (c: CtxWithQuery<typeof upstreamResetCy
     if (display?.resetThreshold === undefined) return [];
     const { name, labelKey, labelValues, windowSeconds, resetThreshold } = display;
     return [repo.upstreamMetrics.queryResetStarts(upstream_id, identity, resetThreshold, before).then(starts => ({
-      identity, display: { name, labelKey, labelValues, windowSeconds }, starts,
+      identity, display: { name, labelKey, ...(labelValues === undefined ? {} : { labelValues }), windowSeconds }, starts,
     }))];
   }));
   const selection = cycle_metric === undefined ? undefined : metrics.find(metric => upstreamMetricIdentityKey(metric.identity) === cycle_metric);

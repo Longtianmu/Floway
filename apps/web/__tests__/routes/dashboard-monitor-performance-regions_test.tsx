@@ -1,20 +1,27 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { PerformanceOverviewResponse } from '../../src/components/performance/overview';
+import type { PerformanceOverviewView } from '../../src/components/performance/overview';
+import { OutcomeToastProvider } from '../../src/components/ui/outcome-toast';
 import { i18n } from '../../src/i18n';
 import DashboardMonitorPerformance from '../../src/routes/dashboard-monitor-performance';
+import { useAuthStore } from '../../src/stores/auth-store';
 import { stubLocalStorage } from '../local-storage-stub';
 import { renderInApp } from '../render';
+import { primeDefaultSession } from '../test-session';
 
 stubLocalStorage();
 
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => {
+  cleanup();
+  useAuthStore.getState().clear();
+  vi.unstubAllGlobals();
+});
 
-const overview: PerformanceOverviewResponse = {
+const overview: PerformanceOverviewView = {
   series: [],
-  axes: { none: [], keyId: [], userId: [], model: [], upstream: [], operation: [], runtimeLocation: [] },
+  rows: [], summary: null,
   dimensionValues: { models: [], upstreams: [], operations: [], runtimeLocations: ['LOCAL'], keyIds: [], userIds: [] },
   users: [{ id: 5, username: 'Dana' }],
   upstreams: [],
@@ -22,9 +29,10 @@ const overview: PerformanceOverviewResponse = {
 };
 
 const renderPage = (regionAvailable: boolean | null, groupBy: 'model' | 'runtimeLocation' = 'model') => {
+  primeDefaultSession();
   const router = createMemoryRouter([{
     path: '/',
-    Component: () => <DashboardMonitorPerformance
+    Component: () => <OutcomeToastProvider><DashboardMonitorPerformance
       loaderData={{
         currentUserId: '1',
         error: null,
@@ -45,13 +53,14 @@ const renderPage = (regionAvailable: boolean | null, groupBy: 'model' | 'runtime
       }}
       matches={[] as never}
       params={{}}
-    />,
+    /></OutcomeToastProvider>,
   }], { initialEntries: ['/'] });
   return renderInApp(<RouterProvider router={router} />);
 };
 
 describe('Performance Region dimensions', () => {
   it('does not turn an unauthorized URL user filter into a dropdown option', () => {
+    primeDefaultSession();
     const state = {
       metric: 'ttft' as const,
       percentile: 'p95' as const,
@@ -64,11 +73,11 @@ describe('Performance Region dimensions', () => {
     };
     const router = createMemoryRouter([{
       path: '/',
-      Component: () => <DashboardMonitorPerformance
+      Component: () => <OutcomeToastProvider><DashboardMonitorPerformance
         loaderData={{ currentUserId: '1', error: null, loadedAt: Date.UTC(2026, 7, 5, 12), overview, regionAvailable: false, resetCycles: null, state }}
         matches={[] as never}
         params={{}}
-      />,
+      /></OutcomeToastProvider>,
     }], { initialEntries: ['/'] });
     renderInApp(<RouterProvider router={router} />);
 
@@ -88,7 +97,11 @@ describe('Performance Region dimensions', () => {
       if (path === '/api/performance/overview') {
         overviewRequests += 1;
         return overviewRequests === 1
-          ? Response.json(overview)
+          ? Response.json({
+              reset: true, start: '2026-08-04T13', end: '2026-08-05T13', cursor: '2026-08-05T11',
+              buckets: [], edges: { ttft_ms: [], tpot_us: [] }, scope: { actorId: 1, ownedKeyIds: [], visibility: 'all' },
+              metadataVisibility: { complete: true, userIds: [], upstreamIds: [] }, users: [], upstreams: [], keys: [],
+            })
           : Response.json({ error: 'Corrected overview failed' }, { status: 500 });
       }
       throw new Error(`Unexpected request to ${path}`);

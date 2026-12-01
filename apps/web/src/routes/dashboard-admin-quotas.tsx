@@ -74,10 +74,12 @@ export default function DashboardAdminQuotas({ loaderData }: Route.ComponentProp
     {data !== undefined && <QuotaTable
       quotas={data.quotas}
       disabled={refreshing || saving}
-      actions={options === null ? undefined : {
-        edit: quota => editor.open(quota),
-        confirm: (action, quota) => { setActionError(false); confirm.open({ action, quota }); },
-      }}
+      {...(options === null ? {} : {
+        actions: {
+          edit: quota => editor.open(quota),
+          confirm: (action, quota) => { setActionError(false); confirm.open({ action, quota }); },
+        },
+      })}
     />}
     {options !== null && editor.invocation && <QuotaDialog
       key={editor.invocation.key}

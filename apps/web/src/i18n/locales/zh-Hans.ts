@@ -131,7 +131,7 @@ const zhHansCN = {
     },
     upstreams: {
       title: '上游',
-      description: '管理模型提供商的路由优先级、可用状态、模型目录和连接配置',
+      description: '管理上游的路由优先级、可用状态、模型目录和连接配置',
       kinds: {
         custom: {
           label: '自定义',
@@ -253,7 +253,7 @@ const zhHansCN = {
       editor: {
         readyToSave: {
           title: '可以保存了',
-          description: '保存这个 {{provider}} 上游即可加载它的模型目录。',
+          description: '保存这个 {{kind}} 上游即可加载它的模型目录。',
         },
         documentTitleNew: '新建上游',
         documentTitleEdit: '上游详情',
@@ -301,6 +301,15 @@ const zhHansCN = {
         auth: {
           bearer: 'Bearer Auth',
         },
+        clientProfile: {
+          label: '客户端伪装预设',
+          description: '对非目标客户端请求自动补齐对应第一方客户端的标头、系统提示词与元数据；已是目标客户端形态的请求直接透传。',
+          claudeCodeEndpointHint: '仅对 Anthropic Messages 请求生效。请在「API 路径」中启用 Anthropic Messages 以使用此预设。',
+          options: {
+            none: '无',
+            'claude-code': 'Claude Code',
+          },
+        },
         headers: {
           title: '上游请求标头',
           description: '每条规则决定一个标头发往此上游时的取值。透传会转发客户端的值，也只有透传需要客户端发送该标头；空值或自定义值会写入每一个请求。',
@@ -343,11 +352,12 @@ const zhHansCN = {
         },
         tabs: {
           label: '上游分区',
+          config: '上游配置',
           models: '模型列表',
           flags: '上游特性开关',
         },
         flags: {
-          intro: '不同提供商、API 和模型的上游行为可能不同。仅在兼容性需要时调整这些默认设置。',
+          intro: '不同上游类型、API 和模型的行为可能不同。仅在兼容性需要时调整这些默认设置。',
           inherit: '默认',
           on: '开',
           off: '关',
@@ -361,23 +371,23 @@ const zhHansCN = {
           entries: {
             'vendor-deepseek': {
               label: 'DeepSeek 兼容',
-              description: 'DeepSeek 的“OpenAI 兼容 API”在思考字段和结构化输出等方面采用了非标准格式。\n开启此开关，以在 OpenAI 规范格式与 DeepSeek 非标准格式之间双向转换请求和响应，包括转换思考开关 (`thinking`) 与思考内容 (`reasoning_text`)、归一化缓存 Token 用量，以及将不支持的 `json_schema` 格式化模式降级为 `json_object`。\n当上游为 **DeepSeek chat completions API** 时应开启。',
+              description: 'DeepSeek 的“OpenAI 兼容 API”在思考字段和结构化输出等方面采用了非标准格式。\n开启此开关，以在 OpenAI 规范格式与 DeepSeek 非标准格式之间双向转换请求和响应，包括转换思考开关 (`thinking`) 与思考内容 (`reasoning_text`)，以及将不支持的 `json_schema` 格式化模式降级为 `json_object`。\n当上游为 **DeepSeek chat completions API** 时应开启。',
             },
             'vendor-qwen': {
               label: '阿里云百炼兼容',
               description: '阿里云百炼的“OpenAI 兼容 - Chat API”在禁用思考的控制方式上采用了非标准格式。\n开启此开关，以将 OpenAI 规范格式中的“禁用思考”请求 (`reasoning_effort: "none"`) 转换为 Qwen 使用的顶层字段 (`enable_thinking: false`)。\n当上游为**阿里云百炼（Qwen）chat completions API** 时应开启。',
             },
-            'vendor-kimi': {
-              label: 'Kimi 兼容',
-              description: 'Kimi 的 API 在缓存 Token 用量统计方面采用了非标准格式。\n开启此开关，以将 Kimi 响应中的扁平缓存 Token 字段 (`cached_tokens`) 归一化为 OpenAI 规范格式 (`prompt_tokens_details.cached_tokens`)。\n当上游为 **Kimi（月之暗面）chat completions API** 时应开启。',
+            'vendor-mistral': {
+              label: 'Mistral 兼容',
+              description: 'Mistral 的 Chat Completions API 会拒绝请求格式中未定义的任何字段（`422 extra_forbidden`），例如 `stream_options.continuous_usage_stats` 或回放的助手消息中的 `reasoning_content`。\n开启此开关，以只发送 Mistral API 定义的请求字段，并将 `max_completion_tokens` 改为 Mistral 的 `max_tokens`、不发送客户端的 `metadata`。\n当上游为 **Mistral chat completions API** 时应开启。',
             },
             'anthropic-messages-web-search-shim': {
               label: 'Anthropic Messages 网页搜索兼容层',
-              description: 'Anthropic Messages API 包含搜索能力，但本上游可能不支持搜索。\n开启此开关，以通过 Floway 配置的搜索提供商来处理网页搜索工具调用，而非转发到上游。\n当上游不提供 Messages API 时，此开关被视为开启。',
+              description: 'Anthropic Messages API 包含搜索能力，但本上游可能不支持搜索。\n开启此开关，以通过 Floway 配置的搜索后端来处理网页搜索工具调用，而非转发到上游。\n当上游不提供 Messages API 时，此开关被视为开启。',
             },
             'openai-responses-web-search-shim': {
               label: 'OpenAI Responses 网页搜索兼容层',
-              description: 'OpenAI Responses API 包含搜索能力，但本上游可能不支持搜索。\n开启此开关，以通过 Floway 配置的搜索提供商来处理网页搜索 (`web_search`) 工具调用，而非转发到上游。\n当上游不提供 OpenAI Responses API 时，此开关被视为开启。',
+              description: 'OpenAI Responses API 包含搜索能力，但本上游可能不支持搜索。\n开启此开关，以通过 Floway 配置的搜索后端来处理网页搜索 (`web_search`) 工具调用，而非转发到上游。\n当上游不提供 OpenAI Responses API 时，此开关被视为开启。',
             },
             'openai-responses-image-generation-shim': {
               label: 'OpenAI Responses 图像生成兼容层',
@@ -385,7 +395,7 @@ const zhHansCN = {
             },
             'openai-responses-collaboration-shim': {
               label: 'OpenAI Responses 协作兼容',
-              description: '通过普通工具命名空间使用明文 Codex 协作消息。所有提供商默认启用；如果某个上游或模型需要使用原生协作协议，可单独关闭。',
+              description: '通过普通工具命名空间使用明文 Codex 协作消息。所有上游默认启用；如果某个上游或模型需要使用原生协作协议，可单独关闭。',
             },
             'openai-responses-agent-message-shim': {
               label: 'OpenAI Responses 智能体消息兼容层',
@@ -426,6 +436,10 @@ const zhHansCN = {
             'rewrite-disallowed-mid-conv-system-to-user': {
               label: '将位置不合法的 system 角色改写为 user',
               description: '一些模型（如 Claude）仅允许在轮次边界使用行内 `system` 消息：包含正文的 system 消息组必须紧跟 `user` 轮次或服务端工具续接，并且后面只能是 `assistant` 轮次或请求结束。\n开启此开关后，Floway 会保留位置合法的行内 system 消息，仅将位置不合法且包含正文的 system 消息改写为 `user`。仅包含 directive 的 system 消息保持不变。',
+            },
+            'rewrite-all-system-to-user': {
+              label: '改写所有 system 角色为 user',
+              description: '开启此开关后，Floway 会在转发请求前将所有 `system` 和 `developer` 指令改写为 `user` 消息。非空的顶层系统指令会移到开头的 `user` 消息。如果移动了顶层系统指令，或对话原本不以 `user` 消息开头，Floway 会在开头发送一条空的系统指令。',
             },
             'rewrite-developer-to-system': {
               label: '改写 developer 角色为 system',
@@ -1060,7 +1074,7 @@ const zhHansCN = {
       },
       generation: {
         reasoningEffort: '思考强度',
-        providerDefault: '提供商默认值',
+        upstreamDefault: '上游默认值',
       },
       customJsonHint: '协议原生字段会覆盖上方控件的值。',
       errors: {
@@ -1194,11 +1208,11 @@ const zhHansCN = {
     },
     search: {
       title: '搜索',
-      heading: '搜索提供商',
-      description: '配置 Anthropic Messages / OpenAI Responses API 网络搜索工具调用的提供商',
-      providerLabel: '提供商',
-      providerHint: '响应网络搜索工具调用的服务',
-      provider: {
+      heading: '搜索后端',
+      description: '配置 Anthropic Messages / OpenAI Responses API 网络搜索工具调用的搜索后端',
+      backendLabel: '后端',
+      backendHint: '响应网络搜索工具调用的服务',
+      backend: {
         disabled: '禁用',
         tavily: 'Tavily',
         microsoftWebIq: 'Microsoft Web IQ',
@@ -1228,7 +1242,7 @@ const zhHansCN = {
         ok: '成功',
         error: '失败',
       },
-      testedProvider: '提供商：{{provider}}',
+      testedBackend: '后端：{{backend}}',
       testedQuery: '查询：{{query}}',
       testSuccess: '连接测试成功，返回 {{count, number}} 条结果。',
       testFailed: '测试失败',
@@ -1530,6 +1544,8 @@ const zhHansCN = {
       exportRecord: '导出记录',
       search: '搜索 ID、模型、路径、上游、状态或错误',
       failuresOnly: '仅看失败',
+      tools: '筛选',
+      toolsActive: '筛选（{{active}}）',
       applyFilters: '搜索历史记录',
       selectExport: '选择导出记录',
       exportCombined: '合并为 JSON',
@@ -1575,11 +1591,26 @@ const zhHansCN = {
         },
       },
       charts: {
+        displayOptions: {
+          label: '显示选项',
+          mergeModelVariants: '合并模型变体',
+          foldSmallSeries: '将小占比项折叠为“其他”',
+          saveFailed: '无法保存偏好设置：{{error}}',
+        },
         series: {
           all: '显示全部序列',
           invert: '反选序列',
           none: '隐藏全部序列',
           toggleHint: '点击切换。Shift 点击或双击可单独显示。',
+          other: '其他',
+          otherCount_other: '其他（{{count, number}}）',
+          otherPartial: '其他（{{visible, number}}/{{count, number}}）',
+          otherToggleHint: '点击整组切换。Shift 点击或双击可单独显示。',
+          expandOther: '展开',
+          collapseOther: '收起',
+          listSeparator: '、',
+          includes: '<strong>包含：</strong>{{members}}',
+          includesTruncated_other: '<strong>包含：</strong>{{members}}，以及另外 {{count, number}} 项',
         },
       },
       usage: {
@@ -1627,7 +1658,7 @@ const zhHansCN = {
         },
         charts: {
           search: '搜索使用量',
-          searchWithProvider: '搜索使用量（{{provider}}）',
+          searchWithBackend: '搜索使用量（{{backend}}）',
         },
         metrics: {
           requests: '请求数',
@@ -1647,6 +1678,8 @@ const zhHansCN = {
         empty: '此时间范围内没有性能记录',
         actions: {
           refresh: '刷新性能数据',
+          refreshBreakdown: '正在加载性能细分',
+          retryBreakdown: '重试',
         },
         apiKeyScopeInfo: 'API 密钥分组和筛选仅包含当前账号拥有的密钥。选择“按 API 密钥”会将用户设为“仅自己”；选择其他用户会清空 API 密钥筛选并回到“按模型”。',
         apiKeyScopeLabel: '关于 API 密钥遥测范围',
@@ -1839,6 +1872,7 @@ const zhHansCN = {
           message: '删除 {{username}}？该用户的会话会被撤销，API 密钥将停止工作。',
         },
         createdDefaultKey: '每个新用户都会自动创建一个 Default API 密钥。',
+        createdWithoutAccess: '没有选择用户组：这个用户创建后不能使用任何上游，需要把他加入用户组，或在权限中为他授权。',
       },
       groups: {
         createdAt: '创建于 {{date}}',

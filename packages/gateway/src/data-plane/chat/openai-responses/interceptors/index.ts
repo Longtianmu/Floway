@@ -5,8 +5,9 @@ import { withOpenAIResponsesCollaborationShim } from './collaboration-shim.ts';
 import { withOpenAIResponsesCompactShim } from './compact-shim.ts';
 import { withReasoningDisabledOnForcedToolChoice } from './disable-reasoning-on-forced-tool-choice.ts';
 import { withStoreForcedFalse } from './force-store-false.ts';
+import { withBillableUsageMetered } from './meter-billable-usage.ts';
 import { withEmptyToolsToolChoiceNormalized } from './normalize-empty-tools-tool-choice.ts';
-import { withExclusiveCachedTokensNormalized } from './normalize-exclusive-cached-tokens.ts';
+import { withUsageNormalized } from './normalize-usage.ts';
 import { withUnresolvedFunctionCallNamespaceNulled } from './null-unresolved-function-call-namespace.ts';
 import { withOpenAIResponsesServerToolShim } from './server-tool-shim.ts';
 import { imageGenerationServerTool } from './server-tools/image-generation.ts';
@@ -19,7 +20,7 @@ import { withVendorQwenOpenAIResponsesNormalize } from './vendor-qwen-normalize.
 
 // Unified OpenAI Responses interceptor list. All entries are attached to every
 // candidate; each interceptor's body decides whether to act (flag-gated entries
-// early-return on `providerModelOf(ctx.candidate).enabledFlags.has(flagId)`).
+// early-return on `ctx.candidate.model.enabledFlags.has(flagId)`).
 //
 // Translated requests re-enter the selected target protocol's chain. The role
 // compatibility entry therefore acts only when OpenAI Responses is the final target,
@@ -56,7 +57,8 @@ import { withVendorQwenOpenAIResponsesNormalize } from './vendor-qwen-normalize.
 //   - withEmptyToolsToolChoiceNormalized: gated by
 //     `empty-tools-tool-choice-none`. Runs inside the server-tool shim so a
 //     tool injected by that shim prevents the empty-list rewrite.
-//   - withRoleCompatibilityApplied: applies role flags in the fixed order
+//   - withRoleCompatibilityApplied: `rewrite-all-system-to-user` takes precedence.
+//     Otherwise, applies role flags in the fixed order
 //     `system → developer → system → user`; later rewrites are authoritative
 //     when flags overlap, and the final step affects only mid-conversation system.
 //   - withPromptCacheKeyStripped: gated by `strip-prompt-cache-key`. Drops
@@ -67,12 +69,13 @@ import { withVendorQwenOpenAIResponsesNormalize } from './vendor-qwen-normalize.
 //   - withStoreForcedFalse: gated by `openai-responses-store-false`. Sets
 //     `store: false` on the outbound wire body so a stateful upstream operates
 //     in stateless mode.
-//   - withExclusiveCachedTokensNormalized: unconditional on an OpenAI Responses
-//     target. Folds the cache buckets back into `input_tokens` whenever
-//     `total_tokens` witnesses that the upstream reports them alongside it,
-//     and consults `usage-exclusive-cached-tokens` for the responses whose
-//     totals witness nothing — so the flag is a declaration input rather than
-//     a gate.
+//   - withBillableUsageMetered: unconditional on an OpenAI Responses target.
+//     Positioned below the compact and server-tool shims so every turn they
+//     compose is metered separately, and directly above `withUsageNormalized`
+//     so billing reads canonical normalized usage.
+//   - withUsageNormalized: unconditional on an OpenAI Responses target.
+//     Normalizes cache-write field aliases and folds exclusive cached tokens
+//     back into `input_tokens` before metering, translation, or client egress.
 //   - withVendor*OpenAIResponsesNormalize: gated by `vendor-<X>`. Registered after
 //     the role-compatibility entry so each gets the final say on the outbound wire
 //     body.
@@ -92,7 +95,8 @@ export const openaiResponsesInterceptors: readonly OpenAIResponsesInterceptor[] 
   withRoleCompatibilityApplied,
   withPromptCacheKeyStripped,
   withStoreForcedFalse,
-  withExclusiveCachedTokensNormalized,
+  withBillableUsageMetered,
+  withUsageNormalized,
   withVendorDeepSeekOpenAIResponsesNormalize,
   withVendorQwenOpenAIResponsesNormalize,
 ];

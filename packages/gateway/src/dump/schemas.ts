@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { ALL_PROVIDER_KINDS } from '@floway-dev/provider';
+import { ALL_UPSTREAM_KINDS } from '@floway-dev/upstream';
 
 export const dumpErrorSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.enum(['upstream', 'gateway']) }).strict(),
@@ -10,7 +10,7 @@ export const dumpErrorSchema = z.discriminatedUnion('kind', [
 export const dumpUpstreamRefSchema = z.object({
   id: z.string(),
   name: z.string(),
-  kind: z.enum(ALL_PROVIDER_KINDS),
+  kind: z.enum(ALL_UPSTREAM_KINDS),
   hue: z.number(),
 }).strict();
 
@@ -83,7 +83,7 @@ export const dumpCaptureSchema = z.object({
     response: rawCaptureSchema.extend({ status: z.number(), headers: dumpHeadersSchema }).nullable(),
     error: z.string().nullable(),
   }).strict()),
-  response: rawCaptureSchema.optional(),
+  response: rawCaptureSchema.exactOptional(),
 }).strict();
 
 export const dumpCaptureEnvelopeSchema = z.object({
@@ -97,7 +97,7 @@ export const dumpCaptureEnvelopeSchema = z.object({
       z.object({ type: z.literal('bytes'), body: rawBodySchema }).strict(),
       z.object({ type: z.literal('none') }).strict(),
     ]),
-  }).optional(),
+  }).exactOptional(),
 }).strict();
 
 export const dumpBrokerFrameSchema = z.object({

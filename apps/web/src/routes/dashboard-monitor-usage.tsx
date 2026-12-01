@@ -6,10 +6,11 @@ import type { Route } from './+types/dashboard-monitor-usage';
 import { requireDashboardUser } from './guards';
 import { revalidateOnPathnameChange } from './revalidation';
 import type { GlobalError } from '../api/client';
-import { sameDashboardRange } from '../components/charts/dashboard-time';
-import { SEARCH_PROVIDER_LABEL_KEYS } from '../components/search/provider';
+import { dashboardChartBuckets, sameDashboardRange } from '../components/charts/dashboard-time';
+import { SEARCH_BACKEND_LABEL_KEYS } from '../components/search/backend';
 import { CycleQuota } from '../components/telemetry/cycle-quota';
 import { TelemetryFilterFields } from '../components/telemetry/dimension-controls';
+import { TelemetryDisplayOptionsMenu } from '../components/telemetry/display-options-menu';
 import { changeTelemetryFilter, changeTelemetryGroupBy, scopeTelemetryIdentity } from '../components/telemetry/filter-state';
 import { TelemetryTimeRange } from '../components/telemetry/time-range';
 import { useTelemetryPolling } from '../components/telemetry/use-poll';
@@ -24,13 +25,14 @@ import { UsageChartSection } from '../components/usage/chart-section';
 import { createUsageOverviewLoader, loadUsagePageData, type UsageOverviewLoader } from '../components/usage/data';
 import { usageDimensions } from '../components/usage/dimensions';
 import { UsageGrouping } from '../components/usage/grouping';
-import { buildSearchChart, dashboardBuckets } from '../components/usage/plot';
+import { buildSearchChart } from '../components/usage/plot';
 import { TokenUsageCharts } from '../components/usage/token-charts';
 import type { UsageGroupBy, UsageMetric, UsageRange } from '../components/usage/types';
 import { parseUsageUrlState, serializeUsageUrlState, type UsageUrlState } from '../components/usage/url-state';
 import { formatCount } from '../lib/format-number';
 import { useEntryRewrite } from '../lib/page-navigation';
 import { useLocale } from '../lib/use-locale';
+import { useUserPreferences } from '../lib/use-preferences';
 
 type LoaderData = Awaited<ReturnType<typeof loadUsagePageData>> & {
   currentUserId: string;
@@ -81,6 +83,7 @@ export default function DashboardMonitorUsage({ loaderData }: Route.ComponentPro
   const [error, setError] = useState<GlobalError | null>(loaderData.error);
   const auditableUserIdsRef = useRef(loaderData.usage?.auditableUserIds ?? [Number(loaderData.currentUserId)]);
   const locale = useLocale();
+  const { foldSmallSeries } = useUserPreferences();
   const identityContext = {
     currentUserId: loaderData.currentUserId,
     fallbackGroup: 'model' as const,
@@ -126,18 +129,25 @@ export default function DashboardMonitorUsage({ loaderData }: Route.ComponentPro
   }, [rewrite, setSearchParams, urlState]);
   const addressOf = (patch: Partial<UsageUrlState>) => `?${serializeUsageUrlState({ ...urlState, ...patch })}`;
 
-  const buckets = useMemo(() => dashboardBuckets(loadedQuery.range, loadedAt), [loadedAt, loadedQuery.range]);
+  const buckets = useMemo(() => dashboardChartBuckets(loadedQuery.range, loadedAt), [loadedAt, loadedQuery.range]);
   const availableDimensions = useMemo(() => usage === null ? null : usageDimensions({
     usage, upstreams,
     currentUserId: loaderData.currentUserId, t,
   }), [loaderData.currentUserId, t, upstreams, usage]);
   const searchChart = useMemo(
-    () => search && buildSearchChart({ search, range: loadedQuery.range, buckets }),
-    [buckets, loadedQuery.range, search],
+    () => search && buildSearchChart({
+      search,
+      range: loadedQuery.range,
+      buckets,
+      foldSmallSeries,
+      hidden: hiddenSearch,
+      otherLabel: t('monitoring.charts.series.other'),
+    }),
+    [buckets, foldSmallSeries, hiddenSearch, loadedQuery.range, search, t],
   );
   // Recorded search traffic stays visible after the operator turns search off.
   // A failed fetch does not establish that there was no search traffic.
-  const showSearch = searchChart === null || searchChart.entries.length > 0;
+  const showSearch = searchChart === null || searchChart.entries.length > 0 || (searchChart.other?.members.length ?? 0) > 0;
 
   const changeGroupBy = (next: UsageGroupBy) => {
     if (next === query.groupBy) return;
@@ -198,13 +208,15 @@ export default function DashboardMonitorUsage({ loaderData }: Route.ComponentPro
     {showSearch && <Panel className="min-w-0">
       {searchChart === null ? <EmptyStateLine>{t('common.errors.viewUnavailable')}</EmptyStateLine> : (
         <UsageChartSection
+          actions={<TelemetryDisplayOptionsMenu showMergeModelVariants={false} />}
           chart={searchChart}
           detailsLabel={t('monitoring.usage.charts.search')}
           hidden={hiddenSearch}
           onHiddenChange={setHiddenSearch}
-          title={t('monitoring.usage.charts.searchWithProvider', {
-            provider: searchChart.providers
-              .map(id => SEARCH_PROVIDER_LABEL_KEYS[id] === undefined ? id : t(SEARCH_PROVIDER_LABEL_KEYS[id]))
+          other={searchChart.other}
+          title={t('monitoring.usage.charts.searchWithBackend', {
+            backend: searchChart.backends
+              .map(id => SEARCH_BACKEND_LABEL_KEYS[id] === undefined ? id : t(SEARCH_BACKEND_LABEL_KEYS[id]))
               .join(', '),
           })}
           valueFormatter={value => formatCount(value, locale)}

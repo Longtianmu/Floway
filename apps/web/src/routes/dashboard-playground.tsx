@@ -325,9 +325,12 @@ export default function DashboardPlayground({ loaderData }: Route.ComponentProps
     setMessages(current => {
       const index = current.findIndex(message => message.id === id);
       if (index < 0) return current;
-      return current.slice(0, index + 1).map(message => message.id === id
-        ? { ...message, text: draft.text.trim(), assistantOutput: undefined, ...(message.role === 'user' && draft.imageUrl.trim() ? { imageUrl: draft.imageUrl.trim() } : { imageUrl: undefined }) }
-        : message);
+      return current.slice(0, index + 1).map(message => {
+        if (message.id !== id) return message;
+        const { assistantOutput: _assistantOutput, imageUrl: _imageUrl, ...kept } = message;
+        const imageUrl = message.role === 'user' ? draft.imageUrl.trim() : '';
+        return { ...kept, text: draft.text.trim(), ...(imageUrl ? { imageUrl } : {}) };
+      });
     });
     editDialog.close();
   };
@@ -381,7 +384,7 @@ export default function DashboardPlayground({ loaderData }: Route.ComponentProps
     </SettingsSection>
     <SettingsSection title={t('playground.settings.generation')}>
       <Field label={t('playground.generation.reasoningEffort')}>
-        <Combobox freeform placeholder={t('playground.generation.providerDefault')} value={reasoningEffort} onChange={event => setReasoningEffort(event.target.value)} onOptionSelect={(_, data) => setReasoningEffort(data.optionText ?? '')}>
+        <Combobox freeform placeholder={t('playground.generation.upstreamDefault')} value={reasoningEffort} onChange={event => setReasoningEffort(event.target.value)} onOptionSelect={(_, data) => setReasoningEffort(data.optionText ?? '')}>
           {effortOptions.map(effort => <Option key={effort}>{effort}</Option>)}
         </Combobox>
       </Field>

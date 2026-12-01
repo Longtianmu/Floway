@@ -3,7 +3,7 @@ import type { InferResponseType } from 'hono/client';
 import { api, callApi, type GlobalError } from '../../api/client';
 import { isResetRange, sameDashboardRange, type DashboardRange, type DashboardResetRange } from '../charts/dashboard-time';
 import { usageUpstreamFromDimensionValue } from '@floway-dev/protocols/browser';
-import { upstreamMetricIdentityKey } from '@floway-dev/provider/browser';
+import { upstreamMetricIdentityKey } from '@floway-dev/upstream/browser';
 
 export type ResetCycleHistory = InferResponseType<(typeof api.api)['upstream-reset-cycles']['$get'], 200>;
 export type ResetMetric = ResetCycleHistory['metrics'][number];

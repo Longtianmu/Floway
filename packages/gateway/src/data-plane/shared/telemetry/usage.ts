@@ -5,7 +5,7 @@ import { tokenUsageQuantities, usageMetrics } from '../../../repo/usage-metrics.
 import { chargeUserQuota, quotaChargeForMetrics } from '../../../user-quotas/accounting.ts';
 import type { GatewayCtx } from '../gateway-ctx.ts';
 import { priceRequest, type BillableUsage, type PricingRuntimeFacts } from '@floway-dev/protocols/common';
-import type { TelemetryModelIdentity } from '@floway-dev/provider';
+import type { TelemetryModelIdentity } from '@floway-dev/upstream';
 
 const TOKEN_USAGE_KEYS = ['input', 'input_cache_read', 'input_cache_write', 'input_cache_write_1h', 'input_image', 'output', 'output_image'] as const satisfies readonly Exclude<keyof TokenUsage, 'tier'>[];
 const INPUT_TOKEN_USAGE_KEYS = ['input', 'input_cache_read', 'input_cache_write', 'input_cache_write_1h', 'input_image'] as const satisfies readonly Exclude<keyof TokenUsage, 'tier'>[];
@@ -270,7 +270,7 @@ export const recordUsage = async (
   }, settlement).catch(error => console.error('Floway: failed to record usage telemetry', error));
   const telemetry = Promise.all([
     usage,
-    repo.apiKeys.update(apiKeyId, { lastUsedAt: new Date(timestamp).toISOString() }),
+    repo.apiKeys.setLastUsedAt(apiKeyId, new Date(timestamp).toISOString()),
   ]).catch(error => console.error('Floway: failed to update the last-used API key timestamp', error));
   const charge = chargeUserQuota(repo, user.id, modelIdentity.upstream, measurement).catch(error => {
     console.error('Floway: failed to settle user quota', error);

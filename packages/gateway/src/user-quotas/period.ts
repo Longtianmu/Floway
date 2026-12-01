@@ -1,13 +1,13 @@
 import type { QuotaRecord } from './schema.ts';
-import { metricDisplayResolverForKind } from '../data-plane/providers/registry.ts';
+import { metricDisplayResolverForKind } from '../data-plane/upstreams/registry.ts';
 import type { QuotaRevision, Repo } from '../repo/types.ts';
-import type { UpstreamMetricIdentity, UpstreamProviderKind } from '@floway-dev/provider';
+import type { UpstreamMetricIdentity, UpstreamKind } from '@floway-dev/upstream';
 
-export const quotaResetDisplay = (kind: UpstreamProviderKind, metric: UpstreamMetricIdentity) => {
+export const quotaResetDisplay = (kind: UpstreamKind, metric: UpstreamMetricIdentity) => {
   const display = metricDisplayResolverForKind(kind)?.(metric, { quotaDisplay: 'remaining' });
   if (display?.resetThreshold === undefined) return null;
   const { name, labelKey, labelValues, windowSeconds, resetThreshold } = display;
-  return { name, labelKey, labelValues, windowSeconds, resetThreshold };
+  return { name, labelKey, ...(labelValues === undefined ? {} : { labelValues }), windowSeconds, resetThreshold };
 };
 
 const naturalPeriod = (kind: 'day' | 'week' | 'month', now: number) => {

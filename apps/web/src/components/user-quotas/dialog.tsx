@@ -8,7 +8,7 @@ import { Dropdown, Input, Switch } from '../ui/fluent-form-controls';
 import { OutcomeMessageBar } from '../ui/outcome-message-bar';
 import { useDiscardGuard } from '../ui/use-discard-guard';
 import { upstreamMetricDisplayName } from '../upstream-metrics/display-name';
-import { upstreamMetricIdentityKey } from '@floway-dev/provider/browser';
+import { upstreamMetricIdentityKey } from '@floway-dev/upstream/browser';
 
 const { Button, DialogActions, DialogTitle, Field, Option, Text } = fluentComponents;
 const resetKinds: QuotaResetKind[] = ['day', 'week', 'month', 'manual', 'upstream'];
@@ -111,9 +111,9 @@ export function QuotaDialog({ quota, options, open, onClose, onSaved }: {
     </DialogActions>}
   >
     {failure && <OutcomeMessageBar onDismiss={() => setFailure(null)}>{t(`quotas.errors.${failure}`)}</OutcomeMessageBar>}
-    <Field label={t('quotas.fields.user')} required={quota === null} validationMessage={submitted && !draft.userId ? t('quotas.errors.user') : undefined} validationState={submitted && !draft.userId ? 'error' : undefined}>
+    <Field label={t('quotas.fields.user')} required={quota === null} validationMessage={submitted && !draft.userId ? t('quotas.errors.user') : undefined} validationState={submitted && !draft.userId ? 'error' : 'none'}>
       {quota
-        ? <Input readOnly value={owner} />
+        ? <Input readOnly value={quota.username} />
         : <Dropdown disabled={saving} placeholder={t('quotas.fields.selectUser')} selectedOptions={draft.userId ? [draft.userId] : []}
             value={owner ?? ''} onOptionSelect={(_, data) => set('userId', data.optionValue ?? '')}>
             {options.users.map(user => <Option key={user.id} value={String(user.id)}>{user.username}</Option>)}
@@ -128,7 +128,7 @@ export function QuotaDialog({ quota, options, open, onClose, onSaved }: {
             {options.upstreams.map(upstream => <Option key={upstream.id} value={upstream.id}>{upstream.name}</Option>)}
           </Dropdown>}
     </Field>
-    <Field label={t('quotas.fields.limit')} required validationMessage={submitted && !isValidLimit ? t('quotas.errors.limit') : undefined} validationState={submitted && !isValidLimit ? 'error' : undefined}>
+    <Field label={t('quotas.fields.limit')} required validationMessage={submitted && !isValidLimit ? t('quotas.errors.limit') : undefined} validationState={submitted && !isValidLimit ? 'error' : 'none'}>
       <Input disabled={saving} inputMode="decimal" autoComplete="off" value={draft.limitUsd} onChange={(_, data) => set('limitUsd', data.value)} />
     </Field>
     <Field label={t('quotas.fields.reset')}>
@@ -142,7 +142,7 @@ export function QuotaDialog({ quota, options, open, onClose, onSaved }: {
       </Dropdown>
     </Field>
     {draft.reset === 'upstream' && <>
-      <Field label={t('quotas.fields.source')} required validationMessage={submitted && !source ? t('quotas.errors.source') : undefined} validationState={submitted && !source ? 'error' : undefined}>
+      <Field label={t('quotas.fields.source')} required validationMessage={submitted && !source ? t('quotas.errors.source') : undefined} validationState={submitted && !source ? 'error' : 'none'}>
         <Dropdown disabled={saving} placeholder={t('quotas.fields.selectSource')} value={sourceName ?? (source ? t('quotas.scope.missing') : '')}
           selectedOptions={source ? [source] : []} onOptionSelect={(_, data) => {
             const next = data.optionValue ?? '';
@@ -152,7 +152,7 @@ export function QuotaDialog({ quota, options, open, onClose, onSaved }: {
           {sources.map(upstream => <Option key={upstream.id} value={upstream.id}>{upstream.name}</Option>)}
         </Dropdown>
       </Field>
-      <Field label={t('quotas.fields.metric')} required validationMessage={submitted && selectedMetric === null ? t('quotas.errors.metric') : undefined} validationState={submitted && selectedMetric === null ? 'error' : undefined}>
+      <Field label={t('quotas.fields.metric')} required validationMessage={submitted && selectedMetric === null ? t('quotas.errors.metric') : undefined} validationState={submitted && selectedMetric === null ? 'error' : 'none'}>
         <Dropdown disabled={saving || source === '' || (metrics === undefined && retainedMetric === null)} placeholder={source && metrics === undefined ? t('common.loading') : t('quotas.fields.selectMetric')}
           emptyMessage={t('quotas.period.noMetrics')} value={metricLabel ?? ''} selectedOptions={draft.metric ? [draft.metric] : []}
           onOptionSelect={(_, data) => set('metric', data.optionValue ?? '')}>

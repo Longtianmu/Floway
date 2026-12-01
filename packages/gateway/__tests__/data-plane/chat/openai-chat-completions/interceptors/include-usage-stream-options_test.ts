@@ -4,8 +4,8 @@ import { withUsageStreamOptionsIncluded } from '../../../../../src/data-plane/ch
 import type { OpenAIChatCompletionsInvocation } from '../../../../../src/data-plane/chat/openai-chat-completions/interceptors/types.ts';
 import { mockChatGatewayCtx } from '../../../../test-utils/gateway-ctx.ts';
 import type { OpenAIChatCompletionsPayloadEx } from '@floway-dev/protocols/openai-chat-completions';
-import { eventResult } from '@floway-dev/provider';
 import { assertEquals, stubModelCandidate, testTelemetryModelIdentity } from '@floway-dev/test-utils';
+import { eventResult } from '@floway-dev/upstream';
 
 const stubCtx = mockChatGatewayCtx();
 
@@ -25,7 +25,7 @@ test('preserves sibling stream_options keys while forcing include_usage on', asy
   const input = invocation({
     model: 'm',
     messages: [],
-    stream_options: { extra: 'keep-me', include_usage: false } as unknown as OpenAIChatCompletionsPayloadEx['stream_options'],
+    stream_options: { extra: 'keep-me', include_usage: false } as unknown as NonNullable<OpenAIChatCompletionsPayloadEx['stream_options']>,
   });
 
   await withUsageStreamOptionsIncluded(input, stubCtx, okEvents);

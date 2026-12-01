@@ -35,9 +35,9 @@ const reasoningDetailsMaterial = (turn: OpenAIChatCompletionsSourceAssistantTurn
   return materials;
 };
 
-const messageContentMaterial = (turn: OpenAIChatCompletionsSourceAssistantTurn): IRJSONValue | undefined => {
-  if (typeof turn.content === 'string' || turn.content === null || turn.content === undefined) return turn.content;
-  const channels = collectTextGroups(turn.content, chatCompletionsTextGroup);
+const messageContentMaterial = (content: Exclude<OpenAIChatCompletionsSourceAssistantTurn['content'], undefined>): IRJSONValue => {
+  if (typeof content === 'string' || content === null) return content;
+  const channels = collectTextGroups(content, chatCompletionsTextGroup);
   const parts: IRJSONObject[] = [];
   const text = channels.get('text');
   const refusal = channels.get('refusal');
@@ -61,12 +61,23 @@ const reasoningTextMaterial = (turn: OpenAIChatCompletionsSourceAssistantTurn): 
 };
 
 const chatTurnDigestMaterialV1 = (turn: OpenAIChatCompletionsSourceAssistantTurn): IRJSONObject => ({
-  ...(Object.hasOwn(turn, 'content') && turn.content !== undefined ? { content: messageContentMaterial(turn) } : {}),
+  ...(Object.hasOwn(turn, 'content') && turn.content !== undefined ? { content: messageContentMaterial(turn.content) } : {}),
   ...(Object.hasOwn(turn, 'refusal') && turn.refusal !== undefined ? { refusal: turn.refusal } : {}),
   ...(turn.function_call != null
     ? { function_call: { name: turn.function_call.name, arguments: turn.function_call.arguments } }
     : turn.function_call === null ? { function_call: null } : {}),
   ...(turn.tool_calls !== undefined ? { tool_calls: turn.tool_calls.map(toolCallMaterial) } : {}),
+  reasoningText: reasoningTextMaterial(turn),
+  reasoningDetails: reasoningDetailsMaterial(turn),
+});
+
+const chatTurnDigestMaterialV2 = (turn: OpenAIChatCompletionsSourceAssistantTurn): IRJSONObject => ({
+  ...(turn.content != null ? { content: messageContentMaterial(turn.content) } : {}),
+  ...(turn.refusal != null ? { refusal: turn.refusal } : {}),
+  ...(turn.function_call != null
+    ? { function_call: { name: turn.function_call.name, arguments: turn.function_call.arguments } }
+    : {}),
+  ...((turn.tool_calls?.length ?? 0) > 0 ? { tool_calls: turn.tool_calls!.map(toolCallMaterial) } : {}),
   reasoningText: reasoningTextMaterial(turn),
   reasoningDetails: reasoningDetailsMaterial(turn),
 });
@@ -79,7 +90,7 @@ export const findOpenAIChatCompletionsSidecarOccurrences = (turn: OpenAIChatComp
   }]);
 };
 
-export const computeOpenAIChatCompletionsTurnDigest = createTurnDigestComputer(chatTurnDigestMaterialV1);
+export const computeOpenAIChatCompletionsTurnDigest = createTurnDigestComputer(chatTurnDigestMaterialV2);
 
 export const collectOpenAIChatCompletionsReplayContents = (turn: OpenAIChatCompletionsSourceAssistantTurn): ReplayContent[] => {
   const candidates: ReplayContent[] = [];
@@ -100,7 +111,8 @@ export const collectOpenAIChatCompletionsReplayContents = (turn: OpenAIChatCompl
   return candidates;
 };
 
-export const verifyOpenAIChatCompletionsTurnDigest = createTurnDigestVerifier(chatTurnDigestMaterialV1);
+export const verifyOpenAIChatCompletionsTurnDigest = createTurnDigestVerifier((turn: OpenAIChatCompletionsSourceAssistantTurn, version) =>
+  version === 1 ? chatTurnDigestMaterialV1(turn) : chatTurnDigestMaterialV2(turn));
 
 // Our carrier uses indexed OpenRouter reasoning_details.
 // https://openrouter.ai/docs/guides/best-practices/reasoning-tokens#reasoning-details-api-shape

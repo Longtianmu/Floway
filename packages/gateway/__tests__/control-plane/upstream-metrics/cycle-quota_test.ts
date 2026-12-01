@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 
 import { saveUpstreamForTest } from '../../repo/upstreams.ts';
 import { buildChatGPTUpstreamRecord, requestApp, setupAppTest } from '../../test-utils/app.ts';
-import { upstreamMetricIdentityKey, type UpstreamMetricIdentity } from '@floway-dev/provider';
+import { upstreamMetricIdentityKey, type UpstreamMetricIdentity } from '@floway-dev/upstream';
 
 const time = (hour: number, minute = 0) => Date.UTC(2026, 10, 18, hour, minute);
 const quotaUrl = (upstreamId: string, identity: UpstreamMetricIdentity, cycleStart?: number) => {

@@ -1,4 +1,4 @@
-import { metricDisplayResolverForKind, readUpstreamMetricResetAt } from '../../data-plane/providers/registry.ts';
+import { metricDisplayResolverForKind, readUpstreamMetricResetAt } from '../../data-plane/upstreams/registry.ts';
 import { type AuthedContext, userFromContext } from '../../middleware/auth.ts';
 import type { CtxWithJson } from '../../middleware/zod-validator.ts';
 import { getRepo } from '../../repo/index.ts';

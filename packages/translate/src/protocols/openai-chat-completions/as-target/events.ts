@@ -1,4 +1,5 @@
 import { toOpenAIChatCompletionsInputAssistantTurn, type OpenAIChatCompletionsOutputAssistantTurnState } from './assistant-turn.ts';
+import { openaiChatCompletionsErrorFromEvent } from './error.ts';
 import { usageToIR } from './usage.ts';
 import type { ToolNameContext } from '../../../composition/request/tool-names.ts';
 import { IRAbsent } from '../../../ir/output/absent.ts';
@@ -102,12 +103,12 @@ interface ChatChoiceState {
   textContent: string;
   readonly annotatedParts: Set<IRPartHandle>;
   coordinateIndex?: TextCoordinateIndex;
-  reasoningField?: ChatReasoningField;
-  message?: IRItemHandle;
-  text?: IRPartHandle;
-  refusal?: IRPartHandle;
-  audio?: IRPartHandle;
-  reasoning?: IRItemHandle;
+  reasoningField?: ChatReasoningField | undefined;
+  message?: IRItemHandle | undefined;
+  text?: IRPartHandle | undefined;
+  refusal?: IRPartHandle | undefined;
+  audio?: IRPartHandle | undefined;
+  reasoning?: IRItemHandle | undefined;
   readonly items: IRItemHandle[];
   readonly tools: Map<number, ChatToolState>;
   currentTool?: ChatToolState;
@@ -513,7 +514,7 @@ export const readOpenAIChatCompletionsEvents = async function* (
   for await (const frame of frames) {
     if (frame.type === 'done') { yield* finish(); return; }
     const chunk: ChatChunk = frame.event;
-    if (chunk.error !== undefined) { ir.event({ type: 'error', error: chunk.error }); yield* ir.drain(); return; }
+    if (chunk.error !== undefined) { ir.event({ type: 'error', error: openaiChatCompletionsErrorFromEvent(chunk.error) }); yield* ir.drain(); return; }
     const model = typeof chunk.model === 'string' && chunk.model !== '' ? chunk.model : undefined;
     if (model !== undefined) {
       ir.assign(['model'], model);

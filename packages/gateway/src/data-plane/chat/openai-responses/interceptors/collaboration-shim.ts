@@ -9,7 +9,6 @@ import {
   type OpenAIResponsesTool,
   type OpenAIResponsesToolChoice,
 } from '@floway-dev/protocols/openai-responses';
-import { providerModelOf } from '@floway-dev/provider';
 
 const CLIENT_NAMESPACE = 'collaboration';
 // Shared ordinary namespace spelling used by deployed Codex gateways.
@@ -114,12 +113,12 @@ const rewriteIdentity = <T extends { namespace?: unknown; name?: unknown }>(
 };
 
 const rewriteToolChoice = (
-  toolChoice: OpenAIResponsesToolChoice | null | undefined,
+  toolChoice: OpenAIResponsesToolChoice | null,
   fromNamespace: string,
   toNamespace: string,
   names: ReadonlySet<string>,
   flatNames: ReadonlySet<string>,
-): OpenAIResponsesToolChoice | null | undefined => {
+): OpenAIResponsesToolChoice | null => {
   if (!isRecord(toolChoice)) return toolChoice;
   const rewrite = (value: Record<string, unknown>): Record<string, unknown> => {
     if (value.type === 'namespace' && value.name === fromNamespace) return { ...value, name: toNamespace };
@@ -325,7 +324,7 @@ const createClientEventRestorer = (upstreamNamespace: string, names: ReadonlySet
 // TODO: Stateful Responses must hydrate before alias allocation and persist
 // client-facing snapshots with the same full-history mapping on continuation.
 export const withOpenAIResponsesCollaborationShim: OpenAIResponsesInterceptor = async (ctx, _gatewayCtx, run) => {
-  if (!providerModelOf(ctx.candidate).enabledFlags.has('openai-responses-collaboration-shim')) return await run();
+  if (!ctx.candidate.model.enabledFlags.has('openai-responses-collaboration-shim')) return await run();
   const toolLists = toolInventories(ctx.payload);
   if (!hasCollaborationNamespace(ctx.payload)) return await run();
 
@@ -340,10 +339,11 @@ export const withOpenAIResponsesCollaborationShim: OpenAIResponsesInterceptor = 
     if ((item.type === 'function_call' || item.type === 'custom_tool_call') && item.namespace === CLIENT_NAMESPACE) names.add(item.name);
   }
   const targetNamespace = upstreamNamespace(namespaceNames(ctx.payload));
+  const { tools, tool_choice: toolChoice } = ctx.payload;
   ctx.payload = {
     ...ctx.payload,
-    tools: ctx.payload.tools == null ? ctx.payload.tools : rewriteTools(ctx.payload.tools, CLIENT_NAMESPACE, targetNamespace),
-    tool_choice: rewriteToolChoice(ctx.payload.tool_choice, CLIENT_NAMESPACE, targetNamespace, names, flatNames),
+    ...(tools == null ? {} : { tools: rewriteTools(tools, CLIENT_NAMESPACE, targetNamespace) }),
+    ...(toolChoice === undefined ? {} : { tool_choice: rewriteToolChoice(toolChoice, CLIENT_NAMESPACE, targetNamespace, names, flatNames) }),
     input: ctx.payload.input.map(item => requestItem(item, targetNamespace, names, flatNames)),
   };
 

@@ -6,7 +6,7 @@ import { upstreamPerformanceContext } from './telemetry/attribution.ts';
 import { isUpstreamTransportError } from '../../dial/transport-error.ts';
 import { getRepo } from '../../repo/index.ts';
 import { hasQuotaCapacity, UserQuotaExceededError } from '../../user-quotas/accounting.ts';
-import { discardUpstreamResponse, isAbortError, type HttpHead, type ModelCandidate, type PerformanceOperation } from '@floway-dev/provider';
+import { discardUpstreamResponse, isAbortError, type HttpHead, type ModelCandidate, type PerformanceOperation } from '@floway-dev/upstream';
 
 // HTTP in-flight streams are represented by a 2xx response head. Later
 // protocol errors in their body do not reopen candidate selection.
@@ -73,7 +73,7 @@ export const iterateCandidates = async <T extends IterableAttemptResult, Denied 
   try {
     for (const candidate of candidates) {
       ctx.abortSignal?.throwIfAborted();
-      const capacity = await hasQuotaCapacity(getRepo(), ctx.user.id, candidate.provider.upstreamId);
+      const capacity = await hasQuotaCapacity(getRepo(), ctx.user.id, candidate.upstream.upstreamId);
       ctx.abortSignal?.throwIfAborted();
       if (!capacity) {
         denied = true;

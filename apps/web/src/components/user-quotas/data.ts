@@ -12,7 +12,7 @@ export type ResetOption = InferResponseType<typeof resetOptions.$get, 200>['metr
 export type QuotaPolicy = InferRequestType<typeof rules[':id']['$put']>['json'];
 export type QuotaResetKind = QuotaPolicy['reset']['kind'];
 
-export const loadQuotas = (signal?: AbortSignal) => callApi(() => rules.$get(undefined, { init: { signal } }));
+export const loadQuotas = (signal?: AbortSignal) => callApi(() => rules.$get(undefined, { init: { signal: signal ?? null } }));
 export const loadResetOptions = (id: string, signal: AbortSignal) => callApi(() => resetOptions.$get({ param: { id } }, { init: { signal } }));
 
 export const saveQuota = (quota: Quota | null, userId: number, upstreamId: string | null, json: QuotaPolicy) =>
