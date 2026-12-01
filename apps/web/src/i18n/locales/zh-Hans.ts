@@ -99,6 +99,8 @@ const zhHansCN = {
         back: '返回',
         title: '错误',
         unexpectedTitle: '出现错误',
+        maintenanceTitle: 'Floway 正在更新',
+        maintenanceDescription: '服务恢复后，此页面会自动刷新。',
         unexpectedDescription: '发生了意外错误',
         notFound: '找不到请求的页面',
         sourceMapLoading: '正在加载源代码映射…',

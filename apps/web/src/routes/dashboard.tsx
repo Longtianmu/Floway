@@ -10,7 +10,7 @@ import {
 
 import { useTranslation } from '../i18n/translation';
 import type { Route } from './+types/dashboard';
-import { requireDashboardSession } from './guards';
+import { loadDashboardSession, requireDashboardSession } from './guards';
 import { revalidateOnPathnameChange } from './revalidation';
 import type { AuthUser } from '../api/auth';
 import { FlowayLogo } from '../components/logo';
@@ -33,7 +33,7 @@ export interface DashboardOutletContext {
 
 export async function clientLoader() {
   requireDashboardSession();
-  const user = await useAuthStore.getState().refresh();
+  const user = await loadDashboardSession(useAuthStore.getState().refresh());
   if (user) return null;
   const error = useAuthStore.getState().error;
   if (error) throw new Error(error.message, { cause: error });

@@ -18,6 +18,29 @@ export interface GlobalError<TRaw = unknown> {
   raw?: TRaw;
 }
 
+export class FlowayMaintenanceError extends Error {
+  readonly status = 503;
+  readonly retryAfterMs: number | null;
+
+  constructor(retryAfterMs: number | null) {
+    super('HTTP 503');
+    this.name = 'FlowayMaintenanceError';
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
+// https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3
+const retryAfterMs = (value: string | null): number | null => {
+  if (!value) return null;
+  if (/^\d+$/.test(value)) {
+    const delay = Number(value) * 1000;
+    return Number.isSafeInteger(delay) ? delay : null;
+  }
+  if (!/[A-Za-z]{3}/.test(value)) return null;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? Math.max(0, timestamp - Date.now()) : null;
+};
+
 export type ApiResult<T, TRaw = unknown> =
   | { data: T; error?: undefined }
   | { data?: undefined; error: GlobalError<TRaw> };
@@ -75,6 +98,10 @@ const requestResponse = async <TRaw>(
         cause: error,
       },
     };
+  }
+
+  if (response.status === 503 && response.headers.get('x-floway-maintenance') === '1') {
+    return { error: new FlowayMaintenanceError(retryAfterMs(response.headers.get('retry-after'))) };
   }
 
   if (!response.ok) {

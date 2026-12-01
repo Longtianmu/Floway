@@ -1,7 +1,7 @@
 import { redirect } from 'react-router';
 
 import type { AuthUser } from '../api/auth';
-import { requireAdmin } from '../auth/require-admin';
+import { FlowayMaintenanceError } from '../api/client';
 import { getSessionToken } from '../auth/session';
 import { useAuthStore } from '../stores/auth-store';
 
@@ -14,20 +14,30 @@ export const requireDashboardSession = (): void => {
   if (!getSessionToken()) throw redirect('/');
 };
 
+export const loadDashboardSession = async (request: Promise<AuthUser | null>): Promise<AuthUser | null> => {
+  const user = await request;
+  if (user === null) {
+    const error = useAuthStore.getState().error;
+    if (error instanceof FlowayMaintenanceError) throw error;
+  }
+  return user;
+};
+
 // For a loader that reads the account itself -- which view it may ask for, what
 // it may group by. The layout route resolves the same session in parallel and
 // puts it in the outlet context, so a component takes the user from there
 // rather than from its own loader.
 export const requireDashboardUser = async (): Promise<AuthUser> => {
   requireDashboardSession();
-  const user = await useAuthStore.getState().initialize();
+  const user = await loadDashboardSession(useAuthStore.getState().initialize());
   if (!user) throw redirect('/');
   return user;
 };
 
 export const requireDashboardAdmin = async (): Promise<void> => {
   requireDashboardSession();
-  if (!(await requireAdmin())) throw redirect(OPERATOR_LANDING);
+  const user = await loadDashboardSession(useAuthStore.getState().initialize());
+  if (!user?.isAdmin) throw redirect(OPERATOR_LANDING);
 };
 
 export const requireDashboardPermissions = async (): Promise<AuthUser> => {

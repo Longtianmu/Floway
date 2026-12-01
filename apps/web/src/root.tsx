@@ -9,10 +9,12 @@ import criticalCss from 'virtual:floway-critical.css?inline';
 import winuiStylesheet from 'virtual:floway-winui.css?url';
 
 import type { Route } from './+types/root';
+import { FlowayMaintenanceError } from './api/client';
 import flowayLogoUrl from './assets/floway-blue.svg?no-inline';
 import { DocumentTitleSync } from './components/document-title-sync';
 import { GradientBackground } from './components/gradient-background';
 import { LanguageSync } from './components/language-sync';
+import { MaintenanceScreen } from './components/maintenance-screen';
 import { NavigationProgress } from './components/navigation-progress';
 import { ErrorShell, ErrorStack } from './components/ui/error-shell';
 import { AppLoadingScreen } from './components/ui/loading-screen';
@@ -131,9 +133,11 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
     rawStack = error.stack;
   }
 
-  const restoration = useSourceMappedStack(rawStack);
+  const maintenance = error instanceof FlowayMaintenanceError ? error : null;
+  const restoration = useSourceMappedStack(maintenance ? undefined : rawStack);
 
   if (!hydrated) return <AppLoadingScreen label={t('common.loading')} />;
+  if (maintenance) return <MaintenanceScreen retryAfterMs={maintenance.retryAfterMs} />;
 
   const stack = restoration.stack;
   // While the trace is the minified one, the sentence the trace replaced is
@@ -167,7 +171,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
       message={stack ? note : details}
       title={message}
     >
-      {stack && <ErrorStack>{stack}</ErrorStack>}
+      {stack && error instanceof Error && <ErrorStack error={error} stack={stack} />}
     </ErrorShell>
   );
 }

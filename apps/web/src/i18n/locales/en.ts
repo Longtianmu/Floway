@@ -103,6 +103,8 @@ const en = {
         back: 'Back',
         title: 'Error',
         unexpectedTitle: 'Something went wrong',
+        maintenanceTitle: 'Floway is being updated',
+        maintenanceDescription: 'This page will reload automatically when Floway is ready.',
         unexpectedDescription: 'An unexpected error occurred',
         notFound: 'The requested page could not be found',
         sourceMapLoading: 'Loading source maps…',

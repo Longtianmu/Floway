@@ -1,6 +1,9 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
+import { FlowayMaintenanceError } from '../../src/api/client';
+import { getSessionToken, setSessionToken } from '../../src/auth/session';
 import { clientLoader, shouldRevalidate } from '../../src/routes/dashboard';
+import { requireDashboardAdmin, requireDashboardPermissions, requireDashboardUser } from '../../src/routes/guards';
 import { useAuthStore } from '../../src/stores/auth-store';
 import { stubLocalStorage } from '../local-storage-stub';
 import { defaultUserPreferences } from '@floway-dev/protocols/browser';
@@ -25,6 +28,45 @@ test('dashboard navigation refreshes capability fields from auth/me', async () =
 
   await clientLoader();
   expect(useAuthStore.getState().session?.user.canViewUpstreams).toBe(true);
+});
+
+test('parallel dashboard guards surface the same maintenance failure and retain the session token for retry', async () => {
+  setSessionToken('still-valid');
+  const fetch = vi.fn(async () => new Response('Maintenance', {
+    status: 503, headers: { 'x-floway-maintenance': '1', 'retry-after': '30' },
+  }));
+  vi.stubGlobal('fetch', fetch);
+  const pending = [clientLoader(), requireDashboardUser(), requireDashboardAdmin(), requireDashboardPermissions()];
+  const results = await Promise.allSettled(pending);
+  const error = useAuthStore.getState().error;
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(error).toBeInstanceOf(FlowayMaintenanceError);
+  for (const result of results) {
+    expect(result.status).toBe('rejected');
+    if (result.status === 'rejected') expect(result.reason).toBe(error);
+  }
+  expect(getSessionToken()).toBe('still-valid');
+  fetch.mockResolvedValueOnce(Response.json({
+    user: { id: 2, username: 'alice', isAdmin: false, canViewPermissions: false, canViewUpstreams: true, preferences: { ...defaultUserPreferences } },
+  }));
+  expect(await clientLoader()).toBeNull();
+  expect(useAuthStore.getState().session?.user.username).toBe('alice');
+  await expect(requireDashboardAdmin()).rejects.toMatchObject({ status: 302 });
+});
+
+test('an invalidated dashboard session retains its login redirect', async () => {
+  setSessionToken('expired');
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 401 })));
+  await expect(clientLoader()).rejects.toMatchObject({ status: 302 });
+  expect(getSessionToken()).toBeNull();
+  expect(useAuthStore.getState().error).toBeNull();
+});
+
+test('the dashboard propagates an unmarked server error with its cause', async () => {
+  setSessionToken('still-valid');
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'Upstream unavailable' }, { status: 503 })));
+  await expect(clientLoader()).rejects.toMatchObject({ message: 'Upstream unavailable', cause: { status: 503 } });
+  expect(getSessionToken()).toBe('still-valid');
 });
 
 test('dashboard auth refreshes on pathname navigation but not query-only navigation', () => {

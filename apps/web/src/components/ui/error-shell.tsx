@@ -34,13 +34,16 @@ export function ErrorShell({ action, children, message, title }: PropsWithChildr
   );
 }
 
-export function ErrorStack({ children }: PropsWithChildren) {
+export function ErrorStack({ error, stack }: { error: Error; stack: string }) {
+  // Safari stacks begin with a frame; V8 stacks include the error heading.
+  const heading = error.toString();
+  const hasHeading = [heading, error.message].some(value => value && (stack === value || stack.startsWith(`${value}\n`)));
   return (
     <ScrollArea
       axes="horizontal"
       className="winui-focus-rect-within w-full min-w-0 rounded-[var(--winui-overlay-corner-radius,8px)] border border-solid border-fui-stroke1 bg-fui-bg2 text-left"
     >
-      <pre className="m-0 w-max min-w-full p-4 font-mono"><code>{children}</code></pre>
+      <pre className="m-0 w-max min-w-full p-4 font-mono"><code>{hasHeading ? stack : `${heading}\n${stack}`}</code></pre>
     </ScrollArea>
   );
 }
