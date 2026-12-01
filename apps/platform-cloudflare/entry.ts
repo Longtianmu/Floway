@@ -1,6 +1,7 @@
 import type { ExecutionContext } from 'hono';
 
 import { bootstrapCloudflarePlatform, type CloudflareEnv } from './src/bootstrap.ts';
+import { deploymentReadiness } from './src/deployment-readiness.ts';
 import {
   app,
   initBackgroundSchedulerResolver,
@@ -17,6 +18,9 @@ initBackgroundSchedulerResolver(c => promise => c.executionCtx.waitUntil(promise
 
 export default {
   fetch(req: Request, env: CloudflareEnv, ctx: ExecutionContext) {
+    if (req.method === 'GET' && new URL(req.url).pathname === '/api/deployment-readiness') {
+      return deploymentReadiness(env.DB);
+    }
     const { db } = bootstrapCloudflarePlatform(env);
     initRepo(new SqlRepo(db));
     return app.fetch(req, env, ctx);

@@ -20,6 +20,10 @@
     "./control-plane/upstreams/types": {
       "types": "./src/control-plane/upstreams/types.ts"
     },
+    "./deployment-schema": {
+      "import": "./src/repo/deployment-schema.ts",
+      "types": "./src/repo/deployment-schema.ts"
+    },
     "./dump-codec": {
       "import": "./src/dump/codec.ts",
       "types": "./src/dump/codec.ts"

@@ -78,9 +78,11 @@ pnpm wrangler d1 execute <DB_NAME> --remote --json \
   --command 'SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 1'
 ```
 
-For a routine update, read the active version id, active deployment timestamp, and `workers/message` deploy annotation from the status JSON. The deploy message is normally the full commit revision stamped by `pnpm run deploy`, so fetch that object directly when the revision is not available locally.
+For a routine update, read the active version id, active deployment timestamp, and `workers/message` deploy annotation from the status JSON. The release message is normally the full Git revision. After a rollback, use `pnpm wrangler versions view <ACTIVE_VERSION_ID> --json` to read the active version’s original message. Fetch that Git object directly when it is missing locally.
 
 Read every pending migration from `migrations list` and the latest applied migration from the `d1_migrations` query. An empty query result means no migration has been applied.
+
+If the active version is tagged `floway-d1-maintenance`, resume from the [saved rollout record](references/d1-rollout.md#retry-and-rollback), including when the ledger shows zero pending migrations. Use the original application and bookmark recorded for that rollout.
 
 ## Evaluate deployment notes for an update
 
@@ -94,47 +96,25 @@ Treat the entire current `CHANGELOG.md` as potentially new when the active deplo
 
 Combine consecutive entries affecting the same area into their net user-facing effect. Present all new `hard` and `minor` effects as intentional breaking changes and wait for explicit confirmation. Collect recommended operations from every level for the post-deploy report. Continue immediately when there are no new `hard` or `minor` entries.
 
-## Stage rollback
+## Publish and verify Floway
 
-Report the active version, deployment time, latest applied migration, and pending migrations before publishing Floway.
+Report the current version, deployment time, latest applied migration, and pending migrations. Resolve the production origin from a previous successful deployment, the configured route, or the bootstrap result.
 
-When migrations are pending, capture the current D1 state:
+If D1 migrations are pending, follow [Publish with D1 migrations](references/d1-rollout.md). This stages both Worker versions before the maintenance window and covers schema rollback.
 
-```bash
-pnpm wrangler d1 time-travel info <DB_NAME> --json
-```
-
-Read the bookmark from the JSON output and report this paste-ready database restore command:
-
-```bash
-CI=1 pnpm wrangler d1 time-travel restore <DB_NAME> --bookmark <BOOKMARK>
-```
-
-For a routine update, also report this code rollback command using the pre-update version:
+When every migration is already applied, report the code rollback command and run `pnpm run deploy` through a reviewed command file. For a first deployment, the previous version serves the binding probe.
 
 ```bash
 CI=1 pnpm wrangler rollback <PREVIOUS_VERSION_ID> -m "Emergency rollback"
 ```
 
-For a first deployment, identify the probe version as the only code fallback and explain that it serves only the deployment probe. The database bookmark remains the state rollback whenever migrations are pending.
-
-## Publish Floway
-
-Publish through a reviewed command file. State that rerunning that same file recovers safely after a partial failure, because remote D1 migration application is idempotent and Wrangler republishes the current code.
-
-Write the chained command when migrations are pending, and treat the chain as one indivisible step. Applying a migration without publishing the code that reads its result leaves production serving the previous build against rewritten operator configuration, and that failure is not loud: `0083_canonical_protocol_names.sql` rewrites endpoint capability keys and flag ids in place, where an unknown endpoint key takes a whole azure or custom upstream down and a stale flag id silently stops matching.
+After publication, require the selected application version at 100% in `pnpm wrangler deployments status --json` and verify the production Worker’s D1 read path.
 
 ```bash
-pnpm run db:migrate:remote && pnpm run deploy
+node .agents/skills/deploy-to-cloudflare/scripts/check-worker.mjs ready <PRODUCTION_ORIGIN>
 ```
 
-Write the deploy command alone when no migration is pending:
-
-```bash
-pnpm run deploy
-```
-
-Read the successful Wrangler result before reporting that Floway is live. Report every recommended operation collected from `CHANGELOG.md`. Perform read-only checks within scope; obtain authority before each unrequested state-changing follow-up.
+Report the version, readiness result, and any recommended operations collected from `CHANGELOG.md`. Use read-only checks for existing business data relevant to the update.
 
 ## Shape human-requested deployment notes
 
