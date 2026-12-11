@@ -17,7 +17,6 @@ export const VERTEX_DEFAULT_FLAGS: FlagDefaults = {
   'disable-reasoning-on-forced-tool-choice': false,
   'empty-tools-tool-choice-none': false,
   'openai-responses-null-unresolved-function-call-namespace': true,
-  'rewrite-all-system-to-user': false,
   'rewrite-mid-conv-system-to-user': false,
   'rewrite-disallowed-mid-conv-system-to-user': false,
   'rewrite-developer-to-system': false,

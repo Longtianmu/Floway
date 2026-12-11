@@ -26,8 +26,7 @@ import { withVendorQwenOpenAIChatCompletionsNormalize } from './vendor-qwen-norm
 //   - withEmptyToolsToolChoiceNormalized: gated by
 //     `empty-tools-tool-choice-none`. Makes an explicitly empty tool list use
 //     the target protocol's no-tool choice.
-//   - withRoleCompatibilityApplied: `rewrite-all-system-to-user` takes precedence.
-//     Otherwise, applies role flags in the fixed order
+//   - withRoleCompatibilityApplied: applies role flags in the fixed order
 //     `system → developer → system → user`; later rewrites are authoritative
 //     when flags overlap, and the final step affects only mid-conversation system.
 //   - withPromptCacheKeyStripped: gated by `strip-prompt-cache-key`. Drops

@@ -12,9 +12,9 @@
 // always the alias; the original /v1/models id rides on
 // `upstreamData.upstreamModelId` for the wire fetch in `fetch.ts`.
 
+import { CLAUDE_CODE_HEADERS_SONNET_OPUS } from './headers.ts';
 import { pricingForClaudeCodePublicModelId } from './pricing.ts';
 import { UpstreamModelsUnavailableError, type Fetcher, type FlagId, type UpstreamModel, type UpstreamChatModelConfig } from '@floway-dev/upstream';
-import { CLAUDE_CODE_HEADERS_SONNET_OPUS } from '@floway-dev/upstream/client-profiles';
 
 export interface ClaudeCodeUpstreamData {
   readonly upstreamModelId: string;

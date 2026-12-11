@@ -59,7 +59,6 @@ export const upstreamRecordToJson = (
         baseUrl: config.baseUrl,
         endpoints: clone(config.endpoints),
         ...(config.pathOverrides !== undefined ? { pathOverrides: clone(config.pathOverrides) } : {}),
-        ...(config.clientProfile !== undefined ? { clientProfile: config.clientProfile } : {}),
         ingressHeadersRules: clone(config.ingressHeadersRules),
         modelsFetch: clone(config.modelsFetch),
         apiKeySet: hasSecret(config.apiKey),

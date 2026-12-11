@@ -29,7 +29,7 @@ import { fluentComponents } from '../../fluent';
 import { useTranslation } from '../../i18n/translation';
 import { errorMessage } from '../../lib/error-message';
 import { ChoiceGroup } from '../ui/choice-group';
-import { Dropdown, Input, Switch, Textarea } from '../ui/fluent-form-controls';
+import { Input, Switch, Textarea } from '../ui/fluent-form-controls';
 import { infoLabelSlot } from '../ui/info-label';
 import { CHECKBOX_LIST_CLASS, TWO_COLUMN_FORM_CLASS } from '../ui/layout';
 import { InlineMarkdown } from '../ui/markdown';
@@ -39,7 +39,7 @@ import { SwitchSetting } from '../ui/switch-setting';
 import { TooltipIconButton } from '../ui/tooltip-icon-button';
 import { isOllamaCloudBaseUrl } from '../upstreams/ollama-usage';
 import { UpstreamKindIcon, upstreamKindLabel } from '../upstreams/upstream-kind-badge';
-import { CLIENT_PROFILES, type ClientProfile, type UpstreamKind } from '@floway-dev/upstream/browser';
+import type { UpstreamKind } from '@floway-dev/upstream/browser';
 
 const {
   Button,
@@ -51,7 +51,6 @@ const {
   MenuList,
   MenuPopover,
   MenuTrigger,
-  Option,
   Spinner,
   Tab,
   TabList,
@@ -106,9 +105,6 @@ function CustomConfig({ readOnly }: { readOnly: boolean }) {
     }
   };
   const modelsFetchAuthStyle = useWatch({ control, name: 'config.modelsFetch.authStyle' });
-  const clientProfile = useWatch({ control, name: 'config.clientProfile' });
-  const anthropicMessagesEnabled = useWatch({ control, name: 'config.endpoints.anthropicMessages' }) !== undefined;
-  const missingAnthropicMessages = clientProfile === 'claude-code' && !anthropicMessagesEnabled;
   return (
     <div className="grid gap-4">
       <Field label={t('upstreams.editor.fields.baseUrl')}>
@@ -178,39 +174,6 @@ function CustomConfig({ readOnly }: { readOnly: boolean }) {
           <Controller control={control} name="config.modelsFetch.endpoint" render={({ field }) => <Input className="font-mono" name={field.name} onBlur={field.onBlur} onChange={(_, data) => field.onChange(data.value)} placeholder={modelsFetchAuthStyle === 'x-goog-api-key' ? '/v1beta/models' : '/v1/models'} readOnly={readOnly} ref={field.ref} value={field.value ?? ''} />} />
         </Field>
       )}
-      <Field
-        label={{ children: infoLabelSlot(t('upstreams.editor.clientProfile.label'), t('upstreams.editor.clientProfile.description')) }}
-        validationMessage={missingAnthropicMessages ? t('upstreams.editor.clientProfile.claudeCodeEndpointHint') : undefined}
-        validationState={missingAnthropicMessages ? 'warning' : 'none'}
-      >
-        <Controller
-          control={control}
-          name="config.clientProfile"
-          render={({ field }) => {
-            const selected = field.value ?? 'none';
-            const label = t(`upstreams.editor.clientProfile.options.${selected}`);
-            return (
-              <Dropdown
-                aria-label={t('upstreams.editor.clientProfile.label')}
-                readOnly={readOnly}
-                selectedOptions={[selected]}
-                value={label}
-                onOptionSelect={(_, data) => {
-                  if (readOnly || !data.optionValue) return;
-                  field.onChange(data.optionValue === 'none' ? null : data.optionValue as ClientProfile);
-                }}
-              >
-                <Option value="none">{t('upstreams.editor.clientProfile.options.none')}</Option>
-                {CLIENT_PROFILES.map(profile => (
-                  <Option key={profile} value={profile}>
-                    {t(`upstreams.editor.clientProfile.options.${profile}`)}
-                  </Option>
-                ))}
-              </Dropdown>
-            );
-          }}
-        />
-      </Field>
       <CustomIngressHeaderRules readOnly={readOnly} />
     </div>
   );

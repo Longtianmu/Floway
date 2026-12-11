@@ -53,7 +53,7 @@ export type { UpstreamModelsFailureResponse } from '@floway-dev/upstream';
 
 type CustomConfigFields = Pick<
   StoredCustomUpstreamConfig,
-  'baseUrl' | 'clientProfile' | 'endpoints' | 'ingressHeadersRules' | 'modelsFetch' | 'pathOverrides'
+  'baseUrl' | 'endpoints' | 'ingressHeadersRules' | 'modelsFetch' | 'pathOverrides'
 >;
 
 export type CustomUpstreamConfig = CustomConfigFields & {
