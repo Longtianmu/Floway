@@ -47,7 +47,7 @@ import type {
   OpenAIResponsesWebSearchAction,
 } from '@floway-dev/protocols/openai-responses';
 import { assert, assertEquals, assertFalse, assertRejects, stubModelCandidate } from '@floway-dev/test-utils';
-import { routeOpenAIResponsesViaAnthropicMessages, routeOpenAIResponsesViaOpenAIChatCompletions } from '@floway-dev/translate';
+import { routeOpenAIResponsesViaAnthropicMessages, routeOpenAIResponsesViaGeminiGenerateContent, routeOpenAIResponsesViaOpenAIChatCompletions } from '@floway-dev/translate';
 import { decodeResponseBody, eventResult, type EventResult, type ExecuteResult, type FlagId } from '@floway-dev/upstream';
 
 const withOpenAIResponsesWebSearchShim = withOpenAIResponsesServerToolShim([webSearchServerTool]);
@@ -381,7 +381,6 @@ const mkResponseIncomplete = (
 const testTelemetryModelIdentity = {
   model: 'test-model',
   upstream: 'test-upstream',
-  modelKey: 'test-model-key',
   pricing: null,
 };
 
@@ -1200,6 +1199,87 @@ test('usage cached_tokens reported on one turn carries through (last-turn omissi
   assertEquals(completed.response.usage?.input_tokens_details, { cached_tokens: 7 });
 });
 
+test('single-turn response preserves input_tokens_details.cache_write_tokens on the wire', async () => {
+  makeStubDeps();
+  const shim = withOpenAIResponsesWebSearchShim;
+  const inv = makeInvocation();
+
+  const turn: ScriptedTurn = [
+    mkResponseCreated(),
+    mkResponseInProgress(),
+    mkMessageAdded(0),
+    mkMessageDone(0, 'direct answer'),
+    mkResponseCompleted({
+      input_tokens: 100,
+      output_tokens: 40,
+      total_tokens: 140,
+      input_tokens_details: { cached_tokens: 20, cache_write_tokens: 30 },
+      output_tokens_details: { reasoning_tokens: 12 },
+    }),
+  ];
+
+  const result = await shim(inv, makeGatewayCtx(), scriptedRun([turn]).run);
+  assert(result.type === 'events');
+  const events = eventPayloads(await collectFrames(result.events));
+  const completed = events.find((e): e is Extract<OpenAIResponsesStreamEventEx, { type: 'response.completed' }> => e.type === 'response.completed');
+  assert(completed !== undefined);
+  assertEquals(completed.response.usage, {
+    input_tokens: 100,
+    output_tokens: 40,
+    total_tokens: 140,
+    input_tokens_details: { cached_tokens: 20, cache_write_tokens: 30 },
+    output_tokens_details: { reasoning_tokens: 12 },
+  });
+});
+
+test('multi-turn response sums input_tokens_details.cache_write_tokens across turns', async () => {
+  makeStubDeps();
+  const shim = withOpenAIResponsesWebSearchShim;
+  const inv = makeInvocation();
+
+  const turn1Args = JSON.stringify({ search_query: [{ q: 'q1' }] });
+  const turn1: ScriptedTurn = [
+    mkResponseCreated(),
+    mkResponseInProgress(),
+    mkFunctionCallAdded(0, 'call_1', SHIM_TOOL_NAME),
+    mkFunctionCallArgsDone(0, turn1Args),
+    mkFunctionCallDone(0, 'call_1', SHIM_TOOL_NAME, turn1Args),
+    mkResponseCompleted({
+      input_tokens: 100,
+      output_tokens: 50,
+      total_tokens: 150,
+      input_tokens_details: { cached_tokens: 10, cache_write_tokens: 25 },
+      output_tokens_details: { reasoning_tokens: 5 },
+    }),
+  ];
+  const turn2: ScriptedTurn = [
+    mkResponseCreated(),
+    mkResponseInProgress(),
+    mkMessageAdded(0),
+    mkMessageDone(0, 'done'),
+    mkResponseCompleted({
+      input_tokens: 120,
+      output_tokens: 20,
+      total_tokens: 140,
+      input_tokens_details: { cached_tokens: 35, cache_write_tokens: 15 },
+      output_tokens_details: { reasoning_tokens: 7 },
+    }),
+  ];
+
+  const result = await shim(inv, makeGatewayCtx(), scriptedRun([turn1, turn2]).run);
+  assert(result.type === 'events');
+  const events = eventPayloads(await collectFrames(result.events));
+  const completed = events.find((e): e is Extract<OpenAIResponsesStreamEventEx, { type: 'response.completed' }> => e.type === 'response.completed');
+  assert(completed !== undefined);
+  assertEquals(completed.response.usage, {
+    input_tokens: 220,
+    output_tokens: 70,
+    total_tokens: 290,
+    input_tokens_details: { cached_tokens: 45, cache_write_tokens: 40 },
+    output_tokens_details: { reasoning_tokens: 12 },
+  });
+});
+
 test('upstream sends an error event before response.created: shim forwards it without inventing a response', async () => {
   makeStubDeps();
   const shim = withOpenAIResponsesWebSearchShim;
@@ -1381,11 +1461,9 @@ test('snapshot pass-through: upstream tools/tool_choice/temperature/parallel_too
 
 test('finalMetadata resolves with the LATEST turn modelIdentity, not turn 1', async () => {
   // The source responder reads modelIdentity from finalMetadata when
-  // recording usage / performance. A multi-turn run where upstream
-  // serves a different dated variant on a later turn (Copilot
-  // raw-variant selection) must report the latest variant — passing
-  // through firstResult.finalMetadata would freeze it to turn 1's
-  // modelKey.
+  // recording usage / performance. A multi-turn run where a later turn
+  // resolves a different identity must report the latest turn — passing
+  // through firstResult.finalMetadata would freeze it to turn 1.
   makeStubDeps();
   const shim = withOpenAIResponsesWebSearchShim;
   const inv = makeInvocation();
@@ -1402,12 +1480,10 @@ test('finalMetadata resolves with the LATEST turn modelIdentity, not turn 1', as
     return {
       type: 'events',
       events: iterable,
-      // Distinct modelKey per turn so we can prove which one
-      // finalMetadata observed.
+      // Distinct model per turn so we can prove which one finalMetadata observed.
       modelIdentity: {
-        model: 'gpt-5',
+        model: `turn-${runCalls}-model`,
         upstream: 'test-upstream',
-        modelKey: `turn-${runCalls}-key`,
         pricing: null,
       },
     };
@@ -1419,7 +1495,7 @@ test('finalMetadata resolves with the LATEST turn modelIdentity, not turn 1', as
   await collectFrames(result.events);
   assert(result.finalMetadata !== undefined);
   const meta = await result.finalMetadata;
-  assertEquals(meta.modelIdentity.modelKey, 'turn-2-key');
+  assertEquals(meta.modelIdentity.model, 'turn-2-model');
 });
 
 test('include: ["web_search_call.action.sources"] populates action.sources with search-result URLs', async () => {
@@ -1846,26 +1922,112 @@ test('a forced namespaced client tool choice is not mistaken for the hosted shim
   assertEquals(backend.calls.length, 1);
 });
 
-test('max_tool_calls is forwarded to upstream turns but does not locally bypass server tools', async () => {
+test('max_tool_calls decrements until exhausted, then omits max_tool_calls with tool_choice "none" without locally bypassing server tools', async () => {
   const { backend } = makeStubDeps();
   const shim = withOpenAIResponsesWebSearchShim;
-  const inv = makeInvocation({ payload: { max_tool_calls: 1 } });
-  const seenMaxToolCalls: unknown[] = [];
+  const inv = makeInvocation({ payload: { max_tool_calls: 2 } });
+  const seenTurns: Array<{ hasMaxToolCalls: boolean; maxToolCalls: unknown; toolChoice: unknown }> = [];
   const baseScript = scriptedRun([
     searchCallTurn(0, 'call_1', 'q1'),
     searchCallTurn(0, 'call_2', 'q2'),
+    searchCallTurn(0, 'call_3', 'q3'),
     messageTurn('done', 0),
   ]);
   const run = async () => {
-    seenMaxToolCalls.push(inv.payload.max_tool_calls);
+    seenTurns.push({
+      hasMaxToolCalls: Object.hasOwn(inv.payload, 'max_tool_calls'),
+      maxToolCalls: inv.payload.max_tool_calls,
+      toolChoice: inv.payload.tool_choice,
+    });
     return await baseScript.run();
   };
 
   const result = await shim(inv, makeGatewayCtx(), run);
   assert(result.type === 'events');
   await collectFrames(result.events);
-  assertEquals(seenMaxToolCalls, [1, 0, 0]);
-  assertEquals(backend.calls.filter(c => c.kind === 'search').length, 2);
+  assertEquals(seenTurns, [
+    { hasMaxToolCalls: true, maxToolCalls: 2, toolChoice: undefined },
+    { hasMaxToolCalls: true, maxToolCalls: 1, toolChoice: undefined },
+    { hasMaxToolCalls: false, maxToolCalls: undefined, toolChoice: 'none' },
+    { hasMaxToolCalls: false, maxToolCalls: undefined, toolChoice: 'none' },
+  ]);
+  assertEquals(backend.calls.filter(c => c.kind === 'search').length, 3);
+});
+
+test('exhausted max_tool_calls overrides forced tool_choice demotion, translates cleanly, and restores first-turn response echoes', async () => {
+  makeStubDeps();
+  const inv = makeInvocation({
+    payload: {
+      tools: [{ type: 'web_search' }, { type: 'function', name: 'client_fn', parameters: { type: 'object' } }],
+      tool_choice: 'required',
+      max_tool_calls: 1,
+    },
+  });
+  const turn1Response: OpenAIResponsesResultEx = { ...emptyResult('upstream', 'completed'), tool_choice: 'required', max_tool_calls: 1 };
+  const turn2Response: OpenAIResponsesResultEx = { ...emptyResult('upstream', 'completed'), tool_choice: 'none', max_tool_calls: null };
+  const turn1: ScriptedTurn = [
+    eventFrame({ type: 'response.created', response: { ...turn1Response, status: 'in_progress' } }),
+    mkResponseInProgress(),
+    mkFunctionCallAdded(0, 'call_1', SHIM_TOOL_NAME),
+    mkFunctionCallArgsDone(0, JSON.stringify({ search_query: [{ q: 'q1' }] })),
+    mkFunctionCallDone(0, 'call_1', SHIM_TOOL_NAME, JSON.stringify({ search_query: [{ q: 'q1' }] })),
+    eventFrame({ type: 'response.completed', response: turn1Response }),
+  ];
+  const turn2: ScriptedTurn = [
+    eventFrame({ type: 'response.created', response: { ...turn2Response, status: 'in_progress' } }),
+    mkResponseInProgress(),
+    mkMessageAdded(0),
+    mkMessageDone(0, 'done'),
+    eventFrame({ type: 'response.completed', response: turn2Response }),
+  ];
+  const script = scriptedRun([turn1, turn2]);
+  const seenTurns: Array<{ hasMaxToolCalls: boolean; maxToolCalls: unknown; toolChoice: unknown }> = [];
+  const sidecarCodec = mockChatGatewayCtx().sidecarCodecFactory.codecFor(SidecarDomain.TranslatedAssistantTurn);
+  const run = async () => {
+    seenTurns.push({
+      hasMaxToolCalls: Object.hasOwn(inv.payload, 'max_tool_calls'),
+      maxToolCalls: inv.payload.max_tool_calls,
+      toolChoice: inv.payload.tool_choice,
+    });
+    if (seenTurns.length === 2) {
+      const anthropic = await routeOpenAIResponsesViaAnthropicMessages(inv.payload, { sidecarCodec });
+      assert(anthropic.type === 'trip');
+      assertEquals(anthropic.target.tool_choice, { type: 'none' });
+      const gemini = await routeOpenAIResponsesViaGeminiGenerateContent(inv.payload, { sidecarCodec });
+      assert(gemini.type === 'trip');
+      assertEquals(gemini.target.toolConfig, { functionCallingConfig: { mode: 'NONE' } });
+      const chat = await routeOpenAIResponsesViaOpenAIChatCompletions(inv.payload, { sidecarCodec });
+      assert(chat.type === 'trip');
+      assertEquals(chat.target.tool_choice, 'none');
+    }
+    return await script.run();
+  };
+
+  const { frames } = await runShimAndDrain(withOpenAIResponsesWebSearchShim, inv, makeGatewayCtx(), run);
+  assertEquals(seenTurns, [
+    { hasMaxToolCalls: true, maxToolCalls: 1, toolChoice: 'required' },
+    { hasMaxToolCalls: false, maxToolCalls: undefined, toolChoice: 'none' },
+  ]);
+  const completed = findResponseCompleted(frames).response;
+  assertEquals(completed.tool_choice, 'required');
+  assertEquals(completed.max_tool_calls, 1);
+
+  // When turn 1 omitted tool_choice and max_tool_calls (e.g. translated targets),
+  // turn 2's echoed tool_choice: 'none' must not leak into the terminal envelope.
+  const absentEchoInv = makeInvocation({ payload: { max_tool_calls: 1 } });
+  const absentEchoScript = scriptedRun([
+    searchCallTurn(0, 'call_1', 'q1'),
+    [
+      eventFrame({ type: 'response.created', response: { ...emptyResult('upstream', 'in_progress'), tool_choice: 'none' } }),
+      mkMessageAdded(0),
+      mkMessageDone(0, 'done'),
+      eventFrame({ type: 'response.completed', response: { ...emptyResult('upstream', 'completed'), tool_choice: 'none' } }),
+    ],
+  ]);
+  const absentEcho = await runShimAndDrain(withOpenAIResponsesWebSearchShim, absentEchoInv, makeGatewayCtx(), absentEchoScript.run);
+  const absentCompleted = findResponseCompleted(absentEcho.frames).response;
+  assertEquals(Object.hasOwn(absentCompleted, 'tool_choice'), false);
+  assertEquals(Object.hasOwn(absentCompleted, 'max_tool_calls'), false);
 });
 
 test('lifecycle start frames yield BEFORE backend resolves, giving searching real wall-clock duration', async () => {

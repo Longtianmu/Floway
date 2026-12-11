@@ -7,11 +7,12 @@ import { TranslateInputException } from '../../../../src/shared/input-error.ts';
 import { createTestSidecarCodec } from '../../../round-trip/sidecar-codec.ts';
 import { iterate } from '../../../shared/iterables.ts';
 import { expectTrip } from '../../../trip.ts';
+import { toOpenAIResponsesInputItems } from '../../helpers.ts';
 import type { AnthropicMessagesPayload } from '@floway-dev/protocols/anthropic-messages';
 import { doneFrame, eventFrame, FAST_SERVICE_TIER, type ProtocolFrame } from '@floway-dev/protocols/common';
 import type { GeminiGenerateContentStreamEvent } from '@floway-dev/protocols/gemini-generate-content';
 import type { OpenAIChatCompletionsPayload } from '@floway-dev/protocols/openai-chat-completions';
-import { collectOpenAIResponsesProtocolEventsToResult, toOpenAIResponsesInputItems, type OpenAIResponsesRequestPayloadEx } from '@floway-dev/protocols/openai-responses';
+import { collectOpenAIResponsesProtocolEventsToResult, type OpenAIResponsesRequestPayloadEx } from '@floway-dev/protocols/openai-responses';
 import {
   routeAnthropicMessagesViaGeminiGenerateContent,
   routeOpenAIChatCompletionsViaGeminiGenerateContent,
@@ -937,7 +938,7 @@ test('envelopes root combinator tool schemas on GenerateContent, unwraps calls, 
       parametersJsonSchema: {
         type: 'object',
         properties: {
-          arguments: tools[0].parameters,
+          arguments: { anyOf: tools[0].parameters.anyOf },
         },
         required: ['arguments'],
         additionalProperties: false,

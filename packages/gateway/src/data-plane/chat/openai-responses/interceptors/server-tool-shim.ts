@@ -3,6 +3,7 @@ import { jsonrepair } from 'jsonrepair';
 import type { OpenAIResponsesInterceptor, OpenAIResponsesInvocation } from './types.ts';
 import type { ChatGatewayCtx } from '../../shared/gateway-ctx.ts';
 import { SidecarDomain } from '../../shared/sidecar-codec.ts';
+import { sumOpenAIResponsesUsage, type OpenAIResponsesUsage } from '../usage.ts';
 import type { InterceptorRun } from '@floway-dev/interceptor';
 import { eventFrame, isJsonObject, parseJSONWithRawNumbers, sumBillableUsage, type ProtocolFrame } from '@floway-dev/protocols/common';
 import {
@@ -26,22 +27,16 @@ import {
 import type { SidecarCodec } from '@floway-dev/translate';
 import { decodeResponseBody, internalDebugErrorFields, toInternalDebugError, type EventResultMetadata, type ExecuteResult } from '@floway-dev/upstream';
 
-export interface MergeUsage {
-  input_tokens?: number;
-  output_tokens?: number;
-  total_tokens?: number;
-  input_tokens_details?: { cached_tokens: number };
-  output_tokens_details?: { reasoning_tokens: number };
-}
-
 export interface MergeState {
   sequenceNumber: number;
   outputIndex: number;
   accumulatedOutput: Map<number, OpenAIResponsesOutputItemEx>;
-  accumulatedUsage: MergeUsage;
+  accumulatedUsage: OpenAIResponsesUsage | undefined;
   lastSeenModel: string | null;
   synthesizedResponseId: string;
   upstreamResponseSnapshot: OpenAIResponsesResultEx | undefined;
+  firstTurnEchoedToolChoice: OpenAIResponsesToolChoice | null | undefined;
+  firstTurnEchoedMaxToolCalls: OpenAIResponsesResultEx['max_tool_calls'];
 }
 
 export interface InterceptedFunctionCall {
@@ -169,7 +164,7 @@ export interface TurnSummary {
   dispatchedSlots: DispatchedServerToolSlot[];
   sawServerToolCall: boolean;
   sawClientToolCall: boolean;
-  turnUsage: MergeUsage;
+  turnUsage: OpenAIResponsesUsage | undefined;
   terminalStatus: UpstreamTerminal;
 }
 
@@ -179,67 +174,17 @@ export const createMergeState = (): MergeState => ({
   sequenceNumber: 0,
   outputIndex: 0,
   accumulatedOutput: new Map(),
-  accumulatedUsage: {},
+  accumulatedUsage: undefined,
   lastSeenModel: null,
   synthesizedResponseId: `resp_shim_${crypto.randomUUID().replace(/-/g, '')}`,
   upstreamResponseSnapshot: undefined,
+  firstTurnEchoedToolChoice: undefined,
+  firstTurnEchoedMaxToolCalls: undefined,
 });
 
 export const materializeAccumulatedOutput = (state: MergeState): OpenAIResponsesOutputItemEx[] => {
   const sorted = [...state.accumulatedOutput.keys()].sort((a, b) => a - b);
   return sorted.map(k => state.accumulatedOutput.get(k)!);
-};
-
-export const sumUsage = (a: MergeUsage, b: MergeUsage): MergeUsage => {
-  const out: MergeUsage = {};
-  const sumScalar = (key: 'input_tokens' | 'output_tokens' | 'total_tokens') => {
-    if (a[key] !== undefined || b[key] !== undefined) out[key] = (a[key] ?? 0) + (b[key] ?? 0);
-  };
-  sumScalar('input_tokens');
-  sumScalar('output_tokens');
-  sumScalar('total_tokens');
-  if (a.input_tokens_details !== undefined || b.input_tokens_details !== undefined) {
-    out.input_tokens_details = {
-      cached_tokens: (a.input_tokens_details?.cached_tokens ?? 0) + (b.input_tokens_details?.cached_tokens ?? 0),
-    };
-  }
-  if (a.output_tokens_details !== undefined || b.output_tokens_details !== undefined) {
-    out.output_tokens_details = {
-      reasoning_tokens: (a.output_tokens_details?.reasoning_tokens ?? 0) + (b.output_tokens_details?.reasoning_tokens ?? 0),
-    };
-  }
-  return out;
-};
-
-const usageForWire = (state: MergeState): NonNullable<OpenAIResponsesResultEx['usage']> | undefined => {
-  const u = state.accumulatedUsage;
-  if (
-    u.input_tokens === undefined
-    && u.output_tokens === undefined
-    && u.total_tokens === undefined
-    && u.input_tokens_details === undefined
-    && u.output_tokens_details === undefined
-  ) {
-    return undefined;
-  }
-  return {
-    input_tokens: u.input_tokens ?? 0,
-    output_tokens: u.output_tokens ?? 0,
-    total_tokens: u.total_tokens ?? 0,
-    ...(u.input_tokens_details !== undefined ? { input_tokens_details: u.input_tokens_details } : {}),
-    ...(u.output_tokens_details !== undefined ? { output_tokens_details: u.output_tokens_details } : {}),
-  };
-};
-
-const usageOf = (usage: OpenAIResponsesResultEx['usage']): MergeUsage => {
-  if (usage == null) return {};
-  const out: MergeUsage = {};
-  if (usage.input_tokens !== undefined) out.input_tokens = usage.input_tokens;
-  if (usage.output_tokens !== undefined) out.output_tokens = usage.output_tokens;
-  if (usage.total_tokens !== undefined) out.total_tokens = usage.total_tokens;
-  if (usage.input_tokens_details !== undefined) out.input_tokens_details = usage.input_tokens_details;
-  if (usage.output_tokens_details !== undefined) out.output_tokens_details = usage.output_tokens_details;
-  return out;
 };
 
 const rewriteHostedToolChoice = (
@@ -292,8 +237,9 @@ const isForcedServerToolChoice = (
     && typeof selector.name === 'string' && dispatchers.has(selector.name));
 };
 
-// The shim demotes forced choice to `auto` after the first turn, so synthesized
-// echoes restore the captured client shape rather than the final upstream echo.
+// Internal continuations may demote forced choice to `auto` or set `none` when
+// `max_tool_calls` is exhausted, so synthesized echoes restore the first-turn
+// client shape rather than the final upstream echo.
 const restoreEchoedToolChoice = (
   toolChoice: OpenAIResponsesToolChoice | null | undefined,
   active: readonly ActiveServerTool[],
@@ -501,23 +447,36 @@ const rewriteOutputIndex = (
   } as OpenAIResponsesStreamEventEx;
 };
 
+const captureUpstreamSnapshot = (
+  merge: MergeState,
+  response: OpenAIResponsesResultEx,
+  isFirstTurn: boolean,
+): void => {
+  merge.upstreamResponseSnapshot = response;
+  if (isFirstTurn) {
+    merge.firstTurnEchoedToolChoice = response.tool_choice;
+    merge.firstTurnEchoedMaxToolCalls = response.max_tool_calls;
+  }
+};
+
 const captureTerminalEvent = (
   event: OpenAIResponsesStreamEventEx,
   merge: MergeState,
-): { status: UpstreamTerminal; usage: MergeUsage } | null => {
+  isFirstTurn: boolean,
+): { status: UpstreamTerminal; usage: OpenAIResponsesUsage | undefined } | null => {
   if (event.type === 'response.completed') {
-    merge.upstreamResponseSnapshot = event.response;
-    return { status: { kind: 'completed' }, usage: usageOf(event.response.usage) };
+    captureUpstreamSnapshot(merge, event.response, isFirstTurn);
+    return { status: { kind: 'completed' }, usage: event.response.usage ?? undefined };
   }
   if (event.type === 'response.failed') {
     if (merge.lastSeenModel === null && typeof event.response.model === 'string' && event.response.model.length > 0) merge.lastSeenModel = event.response.model;
-    merge.upstreamResponseSnapshot = event.response;
-    return { status: { kind: 'failed', response: event.response }, usage: usageOf(event.response.usage) };
+    captureUpstreamSnapshot(merge, event.response, isFirstTurn);
+    return { status: { kind: 'failed', response: event.response }, usage: event.response.usage ?? undefined };
   }
   if (event.type === 'response.incomplete') {
     if (merge.lastSeenModel === null && typeof event.response.model === 'string' && event.response.model.length > 0) merge.lastSeenModel = event.response.model;
-    merge.upstreamResponseSnapshot = event.response;
-    return { status: { kind: 'incomplete', response: event.response }, usage: usageOf(event.response.usage) };
+    captureUpstreamSnapshot(merge, event.response, isFirstTurn);
+    return { status: { kind: 'incomplete', response: event.response }, usage: event.response.usage ?? undefined };
   }
   return null;
 };
@@ -694,7 +653,7 @@ export const consumeTurnStreaming = async function* (
   const dispatchedSlots: DispatchedServerToolSlot[] = [];
   let sawServerToolCall = false;
   let sawClientToolCall = false;
-  let turnUsage: MergeUsage = {};
+  let turnUsage: OpenAIResponsesUsage | undefined = undefined;
   let terminalStatus: UpstreamTerminal | undefined = undefined;
   let errorEvent: Extract<OpenAIResponsesStreamEventEx, { type: 'error' }> | undefined;
 
@@ -729,7 +688,7 @@ export const consumeTurnStreaming = async function* (
     if (event.type === 'response.queued' || event.type === 'response.created') {
       const reportedModel = event.response.model;
       if (typeof reportedModel === 'string' && reportedModel.length > 0) merge.lastSeenModel = reportedModel;
-      merge.upstreamResponseSnapshot = event.response;
+      captureUpstreamSnapshot(merge, event.response, isFirstTurn);
       ensureModel();
       if (isFirstTurn) {
         const status = event.type === 'response.queued' ? 'queued' : 'in_progress';
@@ -757,7 +716,7 @@ export const consumeTurnStreaming = async function* (
       continue;
     }
 
-    const terminal = captureTerminalEvent(event, merge);
+    const terminal = captureTerminalEvent(event, merge, isFirstTurn);
     if (terminal !== null) {
       terminalStatus = terminal.status;
       turnUsage = terminal.usage;
@@ -1026,16 +985,18 @@ const synthesizeTerminalEnvelope = (
     throw new Error('Server-tool shim cannot synthesize an OpenAI Responses terminal envelope before upstream `response.created` is captured.');
   }
   const output = materializeAccumulatedOutput(state);
-  const usage = usageForWire(state);
+  const usage = state.accumulatedUsage;
   const frame = SYNTHESIZED_TERMINAL_FRAME[kind.kind];
   const snapshot = state.upstreamResponseSnapshot;
   const restoredTools = restoreEchoedTools(snapshot.tools, active);
-  const restoredToolChoice = restoreEchoedToolChoice(snapshot.tool_choice, active);
+  const restoredToolChoice = restoreEchoedToolChoice(state.firstTurnEchoedToolChoice, active);
+  const restoredMaxToolCalls = state.firstTurnEchoedMaxToolCalls;
+  const { tool_choice: _ignoredToolChoice, max_tool_calls: _ignoredMaxToolCalls, ...baseSnapshot } = snapshot;
   return eventFrame({
     type: frame.type,
     sequence_number: state.sequenceNumber++,
     response: {
-      ...snapshot,
+      ...baseSnapshot,
       id: state.synthesizedResponseId,
       object: 'response',
       model: state.lastSeenModel,
@@ -1043,6 +1004,7 @@ const synthesizeTerminalEnvelope = (
       output,
       ...(restoredTools !== undefined ? { tools: restoredTools } : {}),
       ...(restoredToolChoice !== undefined ? { tool_choice: restoredToolChoice } : {}),
+      ...(restoredMaxToolCalls !== undefined ? { max_tool_calls: restoredMaxToolCalls } : {}),
       ...(usage !== undefined ? { usage } : {}),
       ...(kind.kind === 'failed' ? { error: kind.error } : {}),
       ...(kind.kind === 'incomplete' ? { incomplete_details: kind.incompleteDetails } : {}),
@@ -1119,7 +1081,7 @@ async function* runMultiTurnLoop(args: {
   let midStreamError: unknown = undefined;
   try {
     let currentTurn: TurnSummary = yield* consumeBilledTurn(turn1Iter, args.firstResult, metadata);
-    merge.accumulatedUsage = sumUsage(merge.accumulatedUsage, currentTurn.turnUsage);
+    merge.accumulatedUsage = sumOpenAIResponsesUsage(merge.accumulatedUsage, currentTurn.turnUsage);
     while (true) {
       const turn = currentTurn;
 
@@ -1166,25 +1128,32 @@ async function* runMultiTurnLoop(args: {
         ...materializeAccumulatedOutput(merge).map(item => item as CanonicalOpenAIResponsesInputItem),
       ];
       const nextPayload: CanonicalOpenAIResponsesPayload = { ...ctx.payload, input: await expandServerToolHistory(nextCanonicalInput, active, replayCodec) };
-      if (loopState.remainingToolCalls !== undefined) {
-        nextPayload.max_tool_calls = Math.max(0, loopState.remainingToolCalls);
-      } else {
+      if (loopState.remainingToolCalls !== undefined && loopState.remainingToolCalls <= 0) {
+        // OpenResponses and OpenAI/Azure Responses enforce `minimum: 1` on `max_tool_calls`
+        // (0 is rejected with 400 `integer_below_min_value`). Omit `max_tool_calls` and
+        // signal exhaustion with `tool_choice: 'none'`, which also translates cleanly to
+        // non-Responses targets that do not carry `max_tool_calls`.
+        // https://github.com/openresponses/openresponses/blob/92c12d96d7b61d6d15e2214daa5e9c6000ab6e1c/public/openapi/openapi.json#L1282-L1293
         delete nextPayload.max_tool_calls;
+        nextPayload.tool_choice = 'none';
+      } else {
+        if (loopState.remainingToolCalls !== undefined) {
+          nextPayload.max_tool_calls = loopState.remainingToolCalls;
+        } else {
+          delete nextPayload.max_tool_calls;
+        }
+
+        // OpenAI's allowed_tools mode "required" requires at least one listed tool;
+        // "auto" also permits a message.
+        // https://developers.openai.com/api/reference/resources/responses/methods/create
+        // After a server tool runs, Floway relaxes the forced choice for this internal
+        // continuation so the model can answer, keeping any allowed_tools subset.
+        if (demoteForcedServerToolChoiceAfterFirstTurn) {
+          const choice = nextPayload.tool_choice;
+          nextPayload.tool_choice = typeof choice === 'object' && choice?.type === 'allowed_tools' ? { ...choice, mode: 'auto' } : 'auto';
+        }
       }
       ctx.payload = nextPayload;
-
-      // OpenAI's allowed_tools mode "required" requires at least one listed tool;
-      // "auto" also permits a message.
-      // https://developers.openai.com/api/reference/resources/responses/methods/create
-      // After a server tool runs, Floway relaxes the forced choice for this internal
-      // continuation so the model can answer, keeping any allowed_tools subset.
-      if (demoteForcedServerToolChoiceAfterFirstTurn) {
-        const choice = ctx.payload.tool_choice;
-        ctx.payload = {
-          ...ctx.payload,
-          tool_choice: typeof choice === 'object' && choice?.type === 'allowed_tools' ? { ...choice, mode: 'auto' } : 'auto',
-        };
-      }
       loopState.iterationCount += 1;
 
       const nextResult = await run();
@@ -1204,7 +1173,7 @@ async function* runMultiTurnLoop(args: {
         nextResult,
         metadata,
       );
-      merge.accumulatedUsage = sumUsage(merge.accumulatedUsage, currentTurn.turnUsage);
+      merge.accumulatedUsage = sumOpenAIResponsesUsage(merge.accumulatedUsage, currentTurn.turnUsage);
     }
   } catch (error) {
     if (merge.lastSeenModel === null) {

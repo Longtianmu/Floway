@@ -17,7 +17,6 @@ const fastModeRequired = (model: UpstreamModel, field: 'service_tier' | 'speed')
     ...(field === 'speed' ? { type: 'error' } : {}),
     error: { type: 'invalid_request_error', message: `'${model.id}' is only available with fast mode selected; set \`${field}: "${field === 'speed' ? 'fast' : FAST_SERVICE_TIER}"\`.` },
   }, { status: 400 }),
-  modelKey: model.upstreamModelId,
 });
 
 const selectMessagesModel = (model: UpstreamModel, speed: unknown) => {
@@ -31,7 +30,6 @@ const selectMessagesModel = (model: UpstreamModel, speed: unknown) => {
     return {
       ok: false as const,
       http: Response.json({ type: 'error', error: { type: 'invalid_request_error', message: `'${model.id}' does not support fast mode; omit \`speed\` or set \`speed: "standard"\`.` } }, { status: 400 }),
-      modelKey: model.upstreamModelId,
     };
   }
   return selection ?? fastModeRequired(model, 'speed');
@@ -54,12 +52,12 @@ export const createKimiCodeUpstream = (record: UpstreamRecord): Upstream => {
       { extraHeaders: headers, fetcher: opts.fetcher, wrapUpstreamCall: opts.wrapUpstreamCall });
     // Quota exhaustion (429) and plan restrictions (403) warrant a current read.
     // https://www.kimi.com/code/docs/en/kimi-code/error-reference.html
-    if (probes) scheduleKimiCodeProbes(record, config, opts.fetcher, opts.waitUntil, response.status === 429 || response.status === 403);
+    if (probes) scheduleKimiCodeProbes(record, config, opts.fetcher, opts.repo, opts.waitUntil, response.status === 429 || response.status === 403);
     return response;
   };
 
   const streaming = <T>(path: string, modelId: string, body: Record<string, unknown>, signal: AbortSignal | undefined, headers: HttpHeaderLines, parser: UpstreamStreamParser<T>, opts: UpstreamCallOptions) =>
-    streamingUpstreamCall(call(path, modelId, { ...body, stream: true }, signal, headers, opts, true), parser, modelId, signal);
+    streamingUpstreamCall(call(path, modelId, { ...body, stream: true }, signal, headers, opts, true), parser, signal);
 
   const unsupported = (method: string) => () => Promise.reject(new Error(`Kimi Code upstream does not implement ${method}`));
 
@@ -67,7 +65,7 @@ export const createKimiCodeUpstream = (record: UpstreamRecord): Upstream => {
   // so unrelated Open Platform capabilities are not inferred from model names.
   // https://www.kimi.com/code/docs/en/kimi-code/models.html
   const instance: UpstreamInstance = {
-    getModels: fetcher => fetchKimiCodeModels(config, fetcher, enabledFlags),
+    getModels: ({ fetcher }) => fetchKimiCodeModels(config, fetcher, enabledFlags),
     runScheduledTask: options => runKimiCodeScheduledTask(record, options),
     callOpenAIChatCompletions: async (model, body, signal, opts) => {
       const fast = isFastServiceTier(body.service_tier);
@@ -98,7 +96,6 @@ export const createKimiCodeUpstream = (record: UpstreamRecord): Upstream => {
       if ('http' in selection) return selection;
       return {
         http: await call('/messages/count_tokens', selection.modelId, kimiCodeMessagesWireBody(body), signal, headersForAnthropicMessagesCall([...opts.headers], opts.anthropicBeta), opts, false),
-        modelKey: selection.modelId,
       };
     },
     callAlphaSearch: unsupported('callAlphaSearch'),

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 
+import { createUpstreamRuntimeRepo } from '../../../src/repo/index.ts';
 import { chargeUserQuota } from '../../../src/user-quotas/accounting.ts';
 import { saveUpstreamForTest } from '../../repo/upstreams.ts';
 import { buildChatGPTUpstreamRecord, requestApp, setupAppTest } from '../../test-utils/app.ts';
@@ -96,9 +97,10 @@ it('publishes the selected upstream deadline to members without moving the usage
     primary_window_minutes: 300, primary_used_percent: 25, primary_reset_after_at: new Date(deadline).toISOString(),
     secondary_window_minutes: 10_080, secondary_used_percent: 45, secondary_reset_after_at: new Date(now + 3 * 86_400_000).toISOString(),
   };
-  await putChatGPTQuota(upstream.id, 'acc', snapshot);
+  const runtimeRepo = createUpstreamRuntimeRepo(repo);
+  await putChatGPTQuota(runtimeRepo, upstream.id, 'acc', snapshot);
   expect(await quota()).toMatchObject({ id, startsAt: observedStart, renewsAt: deadline });
-  await putChatGPTQuota(upstream.id, 'acc', {
+  await putChatGPTQuota(runtimeRepo, upstream.id, 'acc', {
     ...snapshot, observed_at: new Date(now).toISOString(), primary_reset_after_at: new Date(now - 60_000).toISOString(),
   });
   expect(await quota()).toMatchObject({ id, startsAt: observedStart, renewsAt: null });

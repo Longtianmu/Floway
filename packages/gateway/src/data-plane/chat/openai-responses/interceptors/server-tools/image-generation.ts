@@ -1,6 +1,6 @@
 import { isEqual } from 'es-toolkit';
 
-import { getRepo } from '../../../../../repo/index.ts';
+import { createUpstreamRuntimeRepo, getRepo } from '../../../../../repo/index.ts';
 import type { User } from '../../../../../repo/types.ts';
 import { sleep } from '../../../../../shared/sleep.ts';
 import { hasQuotaCapacity, USER_QUOTA_CODE, USER_QUOTA_MESSAGE } from '../../../../../user-quotas/accounting.ts';
@@ -913,13 +913,12 @@ interface ShimState {
   imageDispatchCount: number;
 }
 
-const recordImageUsage = async (state: ShimState, upstream: Upstream, model: UpstreamModel, modelKey: string, responseBody: unknown): Promise<void> => {
+const recordImageUsage = async (state: ShimState, upstream: Upstream, model: UpstreamModel, responseBody: unknown): Promise<void> => {
   const usage = tokenUsageFromOpenAIImagesBody(responseBody);
   if (usage === null) return;
   await recordTokenUsage(state, {
     model: model.id,
     upstream: upstream.upstreamId,
-    modelKey,
     pricing: model.pricing ?? null,
   }, usage).catch((error: unknown) => {
     console.error('Failed to record image generation usage:', error);
@@ -1093,6 +1092,7 @@ const issueImageCall = async (
   for (let retry = 0; ; retry++) {
     const opts = {
       fetcher,
+      repo: createUpstreamRuntimeRepo(getRepo()),
       waitUntil: state.backgroundScheduler,
       headers: new Headers(),
       // Stamp this image sub-call's OWN perf slot — never ctx.attempt —
@@ -1124,7 +1124,6 @@ const issueImageCall = async (
 const consumeImageResponse = async (
   upstream: Upstream,
   model: UpstreamModel,
-  modelKey: string,
   response: Response,
   state: ShimState,
 ): Promise<ImageOutcome> => {
@@ -1149,7 +1148,7 @@ const consumeImageResponse = async (
   if (b64 === null) {
     return { ok: false, error: { type: 'image_generation_error', message: 'Image backend response did not contain image bytes.', code: 'server_error', retryable: true } };
   }
-  await recordImageUsage(state, upstream, model, modelKey, parsed);
+  await recordImageUsage(state, upstream, model, parsed);
   return { ok: true, b64, echo: extractEcho(parsed) };
 };
 
@@ -1279,14 +1278,13 @@ const streamImageGeneration = (
   };
 
   let response: Response;
-  let modelKey: string;
   try {
     let editRequest: OpenAIImagesEditsRequest | null = null;
     if (isEdit) {
       const prepared = await prepareEditRequest(sources, state.config);
       editRequest = buildEditsRequest(prompt, state.config, prepared.sources, prepared.mask, wantsPartials);
     }
-    ({ http: response, modelKey } = await issueImageCall(
+    ({ http: response } = await issueImageCall(
       upstream,
       model,
       fetcher,
@@ -1302,7 +1300,7 @@ const streamImageGeneration = (
   }
 
   if (!wantsPartials) {
-    return finish(await consumeImageResponse(upstream, model, modelKey, response, state));
+    return finish(await consumeImageResponse(upstream, model, response, state));
   }
 
   if (!response.ok) {
@@ -1332,7 +1330,7 @@ const streamImageGeneration = (
   if (finalB64 === undefined) {
     return finish({ ok: false, error: { type: 'image_generation_error', message: 'Image backend stream ended without a completed image.', code: 'server_error', retryable: true } });
   }
-  await recordImageUsage(state, upstream, model, modelKey, { usage });
+  await recordImageUsage(state, upstream, model, { usage });
   return finish({ ok: true, b64: finalB64, echo: finalEcho });
 };
 

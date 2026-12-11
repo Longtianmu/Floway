@@ -68,7 +68,6 @@ test.each(['top-level', 'user-first', 'inline-first'] as const)('native countTok
   });
   const callGeminiGenerateContentCountTokens = vi.fn(async (_model: unknown, _body: unknown) => ({
     http: Response.json({ totalTokens: 1 }),
-    modelKey: 'k',
   }));
   await geminiGenerateContentAttempt.countTokens({
     payload,
@@ -104,7 +103,6 @@ test('countTokens translates Gemini generateContent to Anthropic Messages count_
         status: 200,
         headers: new Headers({ 'content-type': 'application/json' }),
       }),
-      modelKey: 'k',
     };
   });
   const result = await geminiGenerateContentAttempt.countTokens({
@@ -135,7 +133,6 @@ test('countTokens accepts the upstream total_tokens dialect', async () => {
     candidate: makeCandidate({
       callAnthropicMessagesCountTokens: async () => ({
         http: new Response(JSON.stringify({ total_tokens: 19 }), { status: 200, headers: new Headers({ 'content-type': 'application/json' }) }),
-        modelKey: 'k',
       }),
     }),
     headers: new Headers(),
@@ -162,7 +159,7 @@ test('countTokens runs the same shape cleanup chain generate does, and skips it 
     candidate: makeCandidate({
       callAnthropicMessagesCountTokens: async (_model, body) => {
         translatedBody = body as Record<string, unknown>;
-        return { http: Response.json({ input_tokens: 1 }), modelKey: 'k' };
+        return { http: Response.json({ input_tokens: 1 }) };
       },
     }),
     headers: new Headers(),
@@ -175,7 +172,7 @@ test('countTokens runs the same shape cleanup chain generate does, and skips it 
       endpoints: { geminiGenerateContent: {} },
       callGeminiGenerateContentCountTokens: async (_model, body) => {
         nativeBody = body as Record<string, unknown>;
-        return { http: Response.json({ totalTokens: 1 }), modelKey: 'k' };
+        return { http: Response.json({ totalTokens: 1 }) };
       },
     }),
     headers: new Headers(),
@@ -208,7 +205,7 @@ test('native countTokens clones rawJSON values and applies alias rules', async (
       rules: { reasoning: { budget_tokens: 2048 } },
       callGeminiGenerateContentCountTokens: async (_model, body) => {
         capturedBody = body as Record<string, unknown>;
-        return { http: Response.json({ totalTokens: 12 }), modelKey: 'k' };
+        return { http: Response.json({ totalTokens: 12 }) };
       },
     }),
     headers: new Headers(),
@@ -233,7 +230,6 @@ test('translated countTokens uses trip.error for structured Anthropic upstream e
           { type: 'error', error: { type: 'invalid_request_error', message: 'messages is invalid' } },
           { status: 400, headers: { 'request-id': 'req-anthropic-err' } },
         ),
-        modelKey: 'k',
       }),
     }),
     headers: new Headers(),
@@ -258,7 +254,6 @@ test('translated countTokens uses trip.error for structured Anthropic upstream e
     candidate: makeCandidate({
       callAnthropicMessagesCountTokens: async () => ({
         http: new Response('upstream unavailable', { status: 503, headers: { 'content-type': 'text/plain' } }),
-        modelKey: 'k',
       }),
     }),
     headers: new Headers(),
@@ -280,7 +275,6 @@ test('generate translates flat Chat Completions reasoning_tokens into thoughtsTo
       endpoints: { openaiChatCompletions: {} },
       callOpenAIChatCompletions: async () => ({
         ok: true,
-        modelKey: 'gemini-4-neon',
         http: { status: 200, headers: new Headers() },
         events: (async function* () {
           yield eventFrame<OpenAIChatCompletionsStreamEvent>({

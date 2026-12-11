@@ -4,7 +4,7 @@ import type { WebSearchConfig, WebSearchBackendName } from '../shared/web-search
 import type { QuotaRecord } from '../user-quotas/schema.ts';
 import type { AgentSetupRepository } from '@floway-dev/agent-setup';
 import type { AliasSelection, AliasTarget, AnnouncedMetadata, BillingMetric, DecimalString, ModelKind, PricingSelector, UserPreferences } from '@floway-dev/protocols/common';
-import type { PerformanceTelemetryContext, UpstreamModel, ProxyFallbackEntry, ModelPrefixConfig, UpstreamMetricIdentity, UpstreamMetricResetThreshold, UpstreamModelConfig, UpstreamModelSource, UpstreamKind, UpstreamRecord } from '@floway-dev/upstream';
+import type { PerformanceTelemetryContext, UpstreamModel, ModelPrefixConfig, UpstreamMetricIdentity, UpstreamMetricResetThreshold, UpstreamModelConfig, UpstreamModelSource, UpstreamKind, UpstreamRecord } from '@floway-dev/upstream';
 
 export interface UpstreamModelsCacheError {
   message: string;
@@ -89,7 +89,6 @@ export interface UsageRecord {
   keyId: string;
   model: string;
   upstream: string | null;
-  modelKey: string;
   hour: string;
   // Canonical, self-describing selector coordinate for this bucket. The SQL
   // identity stores its sorted-key JSON form; repository reads expose the typed
@@ -428,10 +427,10 @@ export interface SessionsRepo {
 }
 
 export interface UsageRepo {
-  // Additive upsert: on (keyId, model, upstream, modelKey, hour,
-  // pricingSelector, metric) conflict, quantities are summed exactly. The
-  // first write establishes the unit-price snapshot, including an unpriced
-  // snapshot; later writes that share the row keep it unchanged.
+  // Additive upsert: on (keyId, model, upstream, hour, pricingSelector,
+  // metric) conflict, quantities are summed exactly. The first write
+  // establishes the unit-price snapshot, including an unpriced snapshot;
+  // later writes that share the row keep it unchanged.
   record(record: UsageRecord, settlement?: UsageSettlement): Promise<void>;
   query(opts: { keyIds?: readonly string[]; start: string; end: string }): Promise<UsageRecord[]>;
   queryQuotaUsage(window: QuotaUsageWindow): Promise<UsageCharge & { partialHistory: boolean }>;
@@ -515,8 +514,6 @@ export interface UpstreamModelsWritePayload {
 export interface DueModelsRefreshCandidate {
   readonly id: string;
   readonly version: number;
-  readonly proxyFallbackList: ProxyFallbackEntry[];
-  readonly requiresNetwork: boolean;
 }
 
 export interface UpstreamInsertInput {
@@ -604,9 +601,10 @@ export interface UpstreamModelsRepo {
   }>;
   listAddressableIdsForUpstreams(upstreamIds: readonly string[]): Promise<{
     readonly upstreamId: string;
+    readonly modelId: string;
     readonly addressableId: string;
   }[]>;
-  countListedByUpstream(upstreamIds?: readonly string[]): Promise<Map<string, number | null>>;
+  countActiveByUpstream(upstreamIds?: readonly string[]): Promise<Map<string, number | null>>;
   listByUpstream(upstreamId: string, options?: { readonly source?: UpstreamModelSource }): Promise<UpstreamModelEntry[]>;
   getByKey(upstreamId: string, modelId: string, kind: ModelKind): Promise<UpstreamModel | null>;
   listManualModels(upstreamId: string): Promise<UpstreamModelConfig[]>;

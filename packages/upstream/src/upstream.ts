@@ -4,6 +4,7 @@ import type { OpenAIImagesEditsRequest } from './images.ts';
 import type { UpstreamModelConfig } from './model-config.ts';
 import type { UpstreamModel, UpstreamKind, UpstreamRecord } from './model.ts';
 import type { Fetcher } from './options.ts';
+import type { UpstreamRuntimeRepo } from './repo.ts';
 import type { HttpHead } from './result.ts';
 import type { UpstreamScheduledOptions } from './scheduled.ts';
 import type { UpstreamMetricIdentity } from './upstream-metric-identity.ts';
@@ -45,7 +46,6 @@ export interface Upstream {
 
 export interface UpstreamCallResult {
   http: Response;
-  modelKey: string;
 }
 
 export interface UpstreamRerankCallResult extends UpstreamCallResult {
@@ -65,7 +65,7 @@ export interface UpstreamDecisionCallResult extends UpstreamCallResult {
 // A locally synthesized stream can omit it. A failed call retains the raw
 // response so the gateway can consume and relay its body.
 export type UpstreamStreamResult<TEvent> =
-  | { ok: true; events: AsyncIterable<ProtocolFrame<TEvent>>; modelKey: string; http?: HttpHead }
+  | { ok: true; events: AsyncIterable<ProtocolFrame<TEvent>>; http?: HttpHead }
   | ({ ok: false } & UpstreamCallResult);
 
 // `action: 'generate'` is a normal streaming /responses turn — its frames
@@ -80,7 +80,7 @@ export type UpstreamStreamResult<TEvent> =
 // post-chain caller intent), not the result tag.
 // The `ok: false` contract is identical to UpstreamStreamResult above.
 export type UpstreamCompactionResult =
-  | { ok: true; result: OpenAIResponsesCompactionResultEx; modelKey: string; http: HttpHead }
+  | { ok: true; result: OpenAIResponsesCompactionResultEx; http: HttpHead }
   | ({ ok: false } & UpstreamCallResult);
 
 export type UpstreamOpenAIResponsesResult =
@@ -107,8 +107,11 @@ export type UpstreamOpenAIResponsesResult =
 // this provider-level policy. A provider may clone and mutate the bag for
 // request-specific wire shaping, but must not retain the gateway-owned
 // reference past the call.
+// `repo` is the request-scoped upstream state and metrics surface threaded by
+// the gateway so provider state/quota writes never depend on module globals.
 export interface UpstreamCallOptions {
   fetcher: Fetcher;
+  repo: UpstreamRuntimeRepo;
   waitUntil: (promise: Promise<unknown>) => void;
   headers: Headers;
   // Providers wrap the dispatch that fires the outbound fetch. Before the
@@ -129,12 +132,19 @@ export interface AnthropicMessagesUpstreamCallOptions extends UpstreamCallOption
   readonly anthropicBeta: readonly string[];
 }
 
+export interface UpstreamGetModelsOptions {
+  readonly fetcher: Fetcher;
+  readonly repo: UpstreamRuntimeRepo;
+  readonly manualModels?: readonly UpstreamModelConfig[];
+}
+
 export interface UpstreamInstance {
   runScheduledTask(options: UpstreamScheduledOptions): Promise<void>;
   // Catalog refresh fetches a single resource and never enters the per-request
-  // latency budget, so it takes the per-upstream fetcher directly instead of
-  // the broader `UpstreamCallOptions` bag the data-plane `call*` methods use.
-  getModels(fetcher: Fetcher, manualModels?: readonly UpstreamModelConfig[]): Promise<readonly UpstreamModel[]>;
+  // latency budget, so it takes the per-upstream fetcher and repo directly
+  // instead of the broader `UpstreamCallOptions` bag the data-plane `call*`
+  // methods use.
+  getModels(options: UpstreamGetModelsOptions): Promise<readonly UpstreamModel[]>;
   callAlphaSearch(model: UpstreamModel, body: Record<string, unknown>, signal: AbortSignal | undefined, opts: UpstreamCallOptions): Promise<UpstreamCallResult>;
   // /v1/completions text completions. Passthrough. Providers whose
   // upstream doesn't expose /v1/completions set `endpoints.openaiCompletions`

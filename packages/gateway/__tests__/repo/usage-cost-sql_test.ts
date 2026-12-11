@@ -9,7 +9,7 @@ it('adds exact prices for only the requested upstream and interval, and rejects 
   const start = '2026-11-18T00';
   const end = '2026-11-18T02';
   const usage: UsageRecord = {
-    keyId: 'key', model: 'model', modelKey: 'model', upstream: 'up-1', hour: start,
+    keyId: 'key', model: 'model', upstream: 'up-1', hour: start,
     pricingSelector: {}, requests: 1, metrics: [
       { metric: 'input_tokens', quantity: '1', unitPrice: '0.1' },
       { metric: 'output_tokens', quantity: '0', unitPrice: null },

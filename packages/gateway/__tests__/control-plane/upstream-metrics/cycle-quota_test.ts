@@ -24,7 +24,7 @@ it('estimates the requested cycle from its own priced hours, with upstream audit
     ] as const) await repo.upstreamMetrics.record({ upstreamId, ...identity, timestamp, value });
   }
   const cost = (clock: number, quantity: string, unitPrice: string | null, upstream = upstreamId) => repo.usage.set({
-    keyId: apiKey.id, model: 'model', upstream, modelKey: 'model', hour: new Date(time(clock)).toISOString().slice(0, 13),
+    keyId: apiKey.id, model: 'model', upstream, hour: new Date(time(clock)).toISOString().slice(0, 13),
     pricingSelector: {}, requests: 1, metrics: [{ metric: 'input_tokens', quantity, unitPrice }],
   });
   await cost(0, '1000', '1');

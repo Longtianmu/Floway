@@ -37,7 +37,15 @@ test('finalizes each Chat choice independently while another choice has partial 
   expect(turns.get(1)).toMatchObject({ role: 'assistant', audio: { id: 'audio' } });
 });
 
-const traceTools = async (frames: ReturnType<typeof chunk>[], options: { prefix?: string; customToolNames?: ReadonlySet<string>; originalToolNames?: ReadonlyMap<string, { readonly namespace: string; readonly name: string }> } = {}) => {
+const traceTools = async (
+  frames: ReturnType<typeof chunk>[],
+  options: {
+    prefix?: string;
+    customToolNames?: ReadonlySet<string>;
+    envelopedFunctionToolNames?: ReadonlySet<string>;
+    originalToolNames?: ReadonlyMap<string, { readonly namespace: string; readonly name: string }>;
+  } = {},
+) => {
   const builder = createReferenceBuilder();
   const content = createEmittedFieldState(builder, 'text');
   let text = options.prefix ?? '';
@@ -52,6 +60,7 @@ const traceTools = async (frames: ReturnType<typeof chunk>[], options: { prefix?
   for await (const record of readOpenAIChatCompletionsEvents((async function* () { yield* frames; yield doneFrame(); })(), {
     roundTrip,
     ...(options.customToolNames === undefined ? {} : { customToolNames: options.customToolNames }),
+    ...(options.envelopedFunctionToolNames === undefined ? {} : { envelopedFunctionToolNames: options.envelopedFunctionToolNames }),
     ...(options.originalToolNames === undefined ? {} : { originalToolNames: options.originalToolNames }),
   })) {
     if (record.type === 'write' && record.kind === 'assign') assigns.push(record);
@@ -108,6 +117,18 @@ test('keeps a transformed wrapped tool field literal', async () => {
   expect(result.finalized).not.toHaveProperty('referencedContentHashes');
 });
 
+test('buffers and unwraps enveloped function tool arguments across chunks and late names', async () => {
+  const result = await traceTools([
+    chunk([{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { arguments: '{"arguments":' } }] }, finish_reason: null }]),
+    chunk([{ index: 0, delta: { tool_calls: [{ index: 0, function: { name: 'submit', arguments: '{"a":' } }] }, finish_reason: null }]),
+    chunk([{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: '"hello"}}' } }] }, finish_reason: 'tool_calls' }]),
+  ], { envelopedFunctionToolNames: new Set(['submit']) });
+
+  expect(result.appends.map(record => ({ text: record.value, referencePieceIds: record.referencePieceIds }))).toEqual([
+    { text: '{"a":"hello"}', referencePieceIds: undefined },
+  ]);
+});
+
 test('keeps the name of an open tool call when later fragments repeat an empty name', async () => {
   const result = await traceTools([
     chunk([{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_bash', type: 'function', function: { name: 'bash', arguments: '' } }] }, finish_reason: null }]),
@@ -137,4 +158,43 @@ test('states the pair again when a grouped call renames after it opened', async 
   expect(result.finalized.targetTurn).toMatchObject({
     tool_calls: [{ function: { name: 'web__fetch', arguments: '{"u":"x"}' } }],
   });
+});
+
+test('keeps choices open across empty-string finish_reason chunks and rejects streams that never emit a terminal finish_reason', async () => {
+  const turns = await drain([
+    chunk([{ index: 0, delta: { role: 'assistant', content: null }, finish_reason: '' }]),
+    chunk([{ index: 0, delta: { content: 'hello ' }, finish_reason: '' }]),
+    chunk([{ index: 0, delta: { content: 'world' }, finish_reason: '' }]),
+    chunk([{ index: 0, delta: {}, finish_reason: 'stop' }]),
+  ]);
+  expect(turns.get(0)).toMatchObject({ role: 'assistant', content: 'hello world' });
+
+  await expect(drain([
+    chunk([{ index: 0, delta: { content: 'truncated' }, finish_reason: '' }]),
+  ])).rejects.toThrow('ChatCompletions choice 0 ended without finish_reason');
+});
+
+test('preserves string-valued SSE error messages and ignores empty or null error fields', async () => {
+  const collectRecords = async (streamFrames: ReturnType<typeof chunk>[]) => {
+    const records: IRRecord[] = [];
+    const roundTrip: RoundTripReader<'openaiChatCompletions'> = {
+      builder: createReferenceBuilder(),
+      onAssistantTurn: () => {},
+    };
+    for await (const record of readOpenAIChatCompletionsEvents((async function* () { yield* streamFrames; yield doneFrame(); })(), { roundTrip })) {
+      records.push(record);
+    }
+    return records;
+  };
+
+  const errorRecords = await collectRecords([
+    eventFrame({ error: 'rate limit' } as unknown as OpenAIChatCompletionsStreamEvent),
+  ]);
+  expect(errorRecords).toEqual([{ type: 'error', error: { message: 'rate limit' } }]);
+
+  const okTurns = await drain([
+    eventFrame({ id: 'chatcmpl', object: 'chat.completion.chunk', created: 1, model: 'model', choices: [{ index: 0, delta: { content: 'ok' }, finish_reason: null }], error: null } as unknown as OpenAIChatCompletionsStreamEvent),
+    eventFrame({ id: 'chatcmpl', object: 'chat.completion.chunk', created: 1, model: 'model', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], error: '' } as unknown as OpenAIChatCompletionsStreamEvent),
+  ]);
+  expect(okTurns.get(0)).toMatchObject({ role: 'assistant', content: 'ok' });
 });

@@ -26,7 +26,7 @@ it('charges equivalent pricing across API keys, skips an exhausted upstream, and
   const primary: QuotaRecord = { ...quota('primary', '0.4', true), reset: { kind: 'day' } };
   const total = quota(null, '0.7', false);
   await repo.usage.set({
-    keyId: secondKey.id, upstream: 'primary', model, modelKey: model, hour: usageHourAt(Date.now()),
+    keyId: secondKey.id, upstream: 'primary', model, hour: usageHourAt(Date.now()),
     requests: 1, pricingSelector: {}, metrics: [{ metric: 'input_tokens', quantity: '2', unitPrice: '0.1' }],
   });
   await repo.userQuotas.insert(primary);

@@ -5,11 +5,11 @@ import { initRepo } from '../../../../../../src/repo/index.ts';
 import { InMemoryRepo } from '../../../../../repo/memory.ts';
 import { saveUpstreamForTest } from '../../../../../repo/upstreams.ts';
 import { mockChatGatewayCtx } from '../../../../../test-utils/gateway-ctx.ts';
-import { createInMemoryImageProcessor, initExternalResourceFetcher, initImageProcessor } from '@floway-dev/platform';
+import { initExternalResourceFetcher, initImageProcessor } from '@floway-dev/platform';
 import { eventFrame } from '@floway-dev/protocols/common';
 import type { ProtocolFrame } from '@floway-dev/protocols/common';
 import type { OpenAIResponsesResultEx, OpenAIResponsesStreamEventEx, OpenAIResponsesToolChoice } from '@floway-dev/protocols/openai-responses';
-import { assert, assertEquals, assertStringIncludes, stubModelCandidate } from '@floway-dev/test-utils';
+import { assert, assertEquals, assertStringIncludes, createInMemoryImageProcessor, stubModelCandidate } from '@floway-dev/test-utils';
 import { type EventResult, type ExecuteResult, type FlagId, type OpenAIImagesEditsRequest } from '@floway-dev/upstream';
 
 // Dirty integration harness: mock the model registry so the image backend is a
@@ -51,13 +51,13 @@ const defaultCandidates = vi.hoisted(() => () => [{
         stub.generationsCalls.push(body);
         const response = stub.nextGenerations.shift();
         if (response === undefined) throw new Error('test did not enqueue a generations response');
-        return { http: response, modelKey: 'gpt-image-2' };
+        return { http: response };
       },
       callOpenAIImagesEdits: async (_model: unknown, request: OpenAIImagesEditsRequest) => {
         stub.editsRequests.push(request);
         const response = stub.nextEdits.shift();
         if (response === undefined) throw new Error('test did not enqueue an edits response');
-        return { http: response, modelKey: 'gpt-image-2' };
+        return { http: response };
       },
     },
   },
@@ -89,7 +89,7 @@ const { imageGenerationServerTool } = await import('../../../../../../src/data-p
 
 const shim = withOpenAIResponsesServerToolShim([imageGenerationServerTool]);
 
-const MODEL_IDENTITY = { model: 'orchestrator', upstream: 'u', modelKey: 'orchestrator', pricing: null };
+const MODEL_IDENTITY = { model: 'orchestrator', upstream: 'u', pricing: null };
 
 const emptyResult = (status: OpenAIResponsesResultEx['status']): OpenAIResponsesResultEx => ({
   id: 'upstream', object: 'response', model: 'orchestrator', output: [], status, error: null, incomplete_details: null,

@@ -22,7 +22,7 @@ export const querySqlUpstreamCost = async (db: SqlDatabase, upstreamId: string, 
       WHERE request.upstream = ? AND request.hour >= ? AND request.hour < ? AND request.requests > 0
         AND NOT EXISTS (
           SELECT 1 FROM usage metric WHERE metric.key_id = request.key_id AND metric.model = request.model
-            AND metric.upstream = request.upstream AND metric.model_key = request.model_key
+            AND metric.upstream = request.upstream
             AND metric.hour = request.hour AND metric.pricing_selector = request.pricing_selector
         )
     )

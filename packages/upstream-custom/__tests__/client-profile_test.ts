@@ -2,7 +2,7 @@ import { test } from 'vitest';
 
 import { createCustomUpstream, projectCustomManualModels, projectCustomModels } from '../src/upstream.ts';
 import type { AnthropicMessagesPayload } from '@floway-dev/protocols/anthropic-messages';
-import { assertEquals, assertExists } from '@floway-dev/test-utils';
+import { assertEquals, assertExists, stubUpstreamRuntimeRepo } from '@floway-dev/test-utils';
 import { isReplayableBody, type Fetcher, type UpstreamModel, type UpstreamModelConfig, type UpstreamRecord } from '@floway-dev/upstream';
 import { CLAUDE_CLI_VERSION, IDENTITY_BLOCK } from '@floway-dev/upstream/client-profiles';
 
@@ -96,6 +96,7 @@ test('custom upstream with clientProfile claude-code reshapes non-CC Messages re
       headers: new Headers({ 'user-agent': 'curl/8.0' }),
       anthropicBeta: [],
       fetcher: capture.fetcher,
+      repo: stubUpstreamRuntimeRepo(),
       wrapUpstreamCall: fn => fn(),
       waitUntil: () => {},
     },
@@ -156,6 +157,7 @@ test('custom upstream with clientProfile claude-code passes genuine CC-shaped re
       }),
       anthropicBeta: ['claude-code-20250219', 'interleaved-thinking-2025-05-14'],
       fetcher: capture.fetcher,
+      repo: stubUpstreamRuntimeRepo(),
       wrapUpstreamCall: fn => fn(),
       waitUntil: () => {},
     },
@@ -188,6 +190,7 @@ test('custom upstream with clientProfile claude-code does not leak CC allowliste
         'x-custom': 'keep-me',
       }),
       fetcher: capture.fetcher,
+      repo: stubUpstreamRuntimeRepo(),
       wrapUpstreamCall: fn => fn(),
       waitUntil: () => {},
     },
@@ -240,6 +243,7 @@ test('custom upstream honors strip-billing-attribution override on reshaped requ
       headers: new Headers(),
       anthropicBeta: [],
       fetcher: capture.fetcher,
+      repo: stubUpstreamRuntimeRepo(),
       wrapUpstreamCall: fn => fn(),
       waitUntil: () => {},
     },
@@ -263,6 +267,7 @@ test('custom upstream merges caller anthropicBeta tokens on reshaped requests', 
       headers: new Headers(),
       anthropicBeta: ['context-1m-2025-08-07', 'claude-code-20250219'],
       fetcher: capture.fetcher,
+      repo: stubUpstreamRuntimeRepo(),
       wrapUpstreamCall: fn => fn(),
       waitUntil: () => {},
     },

@@ -110,6 +110,7 @@ import { sumUsageCostTerms } from '../../src/repo/usage-cost-sql.ts';
 import { usageMetricRows } from '../../src/repo/usage-metrics.ts';
 import { bucketForTtftMs, bucketForTpotUs } from '../../src/shared/performance-histogram.ts';
 import { assertWebSearchBackendName, type WebSearchConfig } from '../../src/shared/web-search-backends.ts';
+import { hasLocalManualCatalog } from '../../src/upstreams/models-refresh.ts';
 import { AgentSetupTokenCollisionError } from '@floway-dev/agent-setup';
 import { addDecimalStrings, canonicalPricingSelectorKey, canonicalizePricingSelector, defaultUserPreferences, multiplyDecimalStrings, parseUserPreferences, tokenUsageUnattributedUserId, usageUpstreamDimensionValue, type BillingMetric, type DecimalString, type ModelKind, type PricingSelector, type UserPreferences } from '@floway-dev/protocols/common';
 import { normalizeUpstreamMetricIdentity, upstreamMetricIdentityKey, UpstreamGoneError, type UpstreamModel, type UpstreamModelConfig, type UpstreamModelSource, type UpstreamMetricIdentity, type UpstreamMetricResetThreshold, type UpstreamRecord } from '@floway-dev/upstream';
@@ -625,7 +626,6 @@ interface UsageBucketIdentity {
   keyId: string;
   model: string;
   upstream: string | null;
-  modelKey: string;
   hour: string;
   pricingSelector: PricingSelector;
 }
@@ -695,11 +695,11 @@ class MemoryUsageRepo implements UsageRepo {
   constructor(private readonly apiKeys: ApiKeyRepo) {}
 
   private key(r: UsageBucketIdentity): string {
-    return [r.keyId, r.model, r.upstream ?? '', r.modelKey, r.hour, canonicalPricingSelectorKey(r.pricingSelector)].join('\0');
+    return [r.keyId, r.model, r.upstream ?? '', r.hour, canonicalPricingSelectorKey(r.pricingSelector)].join('\0');
   }
 
   private toRecord(state: UsageBucketState): UsageRecord {
-    return { keyId: state.keyId, model: state.model, upstream: state.upstream ?? null, modelKey: state.modelKey, hour: state.hour, pricingSelector: state.pricingSelector, requests: state.requests, metrics: [...state.metrics.values()].map(row => ({ ...row })) };
+    return { keyId: state.keyId, model: state.model, upstream: state.upstream ?? null, hour: state.hour, pricingSelector: state.pricingSelector, requests: state.requests, metrics: [...state.metrics.values()].map(row => ({ ...row })) };
   }
 
   private bucket(record: UsageRecord): UsageBucketState {
@@ -707,7 +707,7 @@ class MemoryUsageRepo implements UsageRepo {
     const k = this.key({ ...record, pricingSelector });
     let state = this.store.get(k);
     if (!state) {
-      state = { keyId: record.keyId, model: record.model, upstream: record.upstream ?? null, modelKey: record.modelKey, hour: record.hour, pricingSelector, metrics: new Map(), requests: 0 };
+      state = { keyId: record.keyId, model: record.model, upstream: record.upstream ?? null, hour: record.hour, pricingSelector, metrics: new Map(), requests: 0 };
       this.store.set(k, state);
     }
     return state;
@@ -847,7 +847,6 @@ class MemoryUsageRepo implements UsageRepo {
       keyId: record.keyId,
       model: record.model,
       upstream: record.upstream ?? null,
-      modelKey: record.modelKey,
       hour: record.hour,
       pricingSelector,
       metrics: new Map(),
@@ -1188,7 +1187,7 @@ const dedupeMemoryModels = (entries: readonly UpstreamModelEntry[]): UpstreamMod
 };
 
 const memoryRequiresNetwork = (record: StoredUpstreamRecord): boolean => {
-  if (record.kind === 'azure') return false;
+  if (hasLocalManualCatalog(record.kind)) return false;
   if (record.kind === 'custom') {
     const cfg = record.config as { modelsFetch?: { enabled?: unknown } } | null;
     return cfg?.modelsFetch?.enabled !== false;
@@ -1254,8 +1253,6 @@ class MemoryUpstreamRepo implements UpstreamRepo {
       due.push({
         id: record.id,
         version: record.version,
-        proxyFallbackList: normalizeProxyFallbackList(record.proxyFallbackList),
-        requiresNetwork,
       });
     }
     return Promise.resolve(due);
@@ -1489,11 +1486,12 @@ class MemoryUpstreamModelsRepo implements UpstreamModelsRepo {
 
   listAddressableIdsForUpstreams(upstreamIds: readonly string[]): Promise<{
     readonly upstreamId: string;
+    readonly modelId: string;
     readonly addressableId: string;
   }[]> {
     const wanted = new Set(upstreamIds);
     if (wanted.size === 0) return Promise.resolve([]);
-    const out: { readonly upstreamId: string; readonly addressableId: string }[] = [];
+    const out: { readonly upstreamId: string; readonly modelId: string; readonly addressableId: string }[] = [];
     for (const u of this.shared.upstreams.values()) {
       if (!u.enabled || !wanted.has(u.id)) continue;
       const disabled = new Set(u.disabledPublicModelIds);
@@ -1502,37 +1500,32 @@ class MemoryUpstreamModelsRepo implements UpstreamModelsRepo {
         if (disabled.has(entry.model.id) || seenModelIds.has(entry.model.id)) continue;
         seenModelIds.add(entry.model.id);
         if (u.modelPrefix === null) {
-          out.push({ upstreamId: u.id, addressableId: entry.model.id });
+          out.push({ upstreamId: u.id, modelId: entry.model.id, addressableId: entry.model.id });
           continue;
         }
         if (u.modelPrefix.addressable.includes('unprefixed')) {
-          out.push({ upstreamId: u.id, addressableId: entry.model.id });
+          out.push({ upstreamId: u.id, modelId: entry.model.id, addressableId: entry.model.id });
         }
         if (u.modelPrefix.addressable.includes('prefixed')) {
-          out.push({ upstreamId: u.id, addressableId: `${u.modelPrefix.prefix}${entry.model.id}` });
+          out.push({ upstreamId: u.id, modelId: entry.model.id, addressableId: `${u.modelPrefix.prefix}${entry.model.id}` });
         }
       }
     }
     return Promise.resolve(out);
   }
 
-  countListedByUpstream(upstreamIds?: readonly string[]): Promise<Map<string, number | null>> {
+  countActiveByUpstream(upstreamIds?: readonly string[]): Promise<Map<string, number | null>> {
     const wanted = upstreamIds === undefined ? null : new Set(upstreamIds);
     const counts = new Map<string, number | null>();
     for (const u of this.shared.upstreams.values()) {
       if (wanted !== null && !wanted.has(u.id)) continue;
-      if (u.modelsCache.fetchedAt === null) {
-        counts.set(u.id, null);
-        continue;
-      }
       const disabled = new Set(u.disabledPublicModelIds);
       const distinctActive = new Set(
         (this.shared.models.get(u.id) ?? [])
           .map(entry => entry.model.id)
           .filter(id => !disabled.has(id)),
       ).size;
-      const mult = u.modelPrefix === null ? 1 : u.modelPrefix.listed.length;
-      counts.set(u.id, distinctActive * mult);
+      counts.set(u.id, u.modelsCache.fetchedAt === null && distinctActive === 0 ? null : distinctActive);
     }
     return Promise.resolve(counts);
   }

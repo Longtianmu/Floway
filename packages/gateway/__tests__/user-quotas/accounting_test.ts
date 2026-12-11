@@ -35,7 +35,7 @@ const recordSpend = async (repo: Repo, upstream: string, timestamp: number, spen
   const keyId = 'key-1';
   const metrics = [{ metric: 'input_tokens' as const, quantity: spentUsd, unitPrice: '1' }];
   await repo.usage.record({
-    keyId, upstream, model: 'model', modelKey: 'model', hour: usageHourAt(timestamp), requests: 1, pricingSelector: {}, metrics,
+    keyId, upstream, model: 'model', hour: usageHourAt(timestamp), requests: 1, pricingSelector: {}, metrics,
   }, precise ? { id: crypto.randomUUID(), keyId, upstream, timestamp, spentUsd, unpriced: false } : undefined);
 };
 

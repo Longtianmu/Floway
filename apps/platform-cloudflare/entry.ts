@@ -2,6 +2,7 @@ import type { ExecutionContext } from 'hono';
 
 import { bootstrapCloudflarePlatform, type CloudflareEnv } from './src/bootstrap.ts';
 import { deploymentReadiness } from './src/deployment-readiness.ts';
+import { resolveScheduledRuntimeLocation } from './src/runtime-location.ts';
 import {
   app,
   initBackgroundSchedulerResolver,
@@ -28,6 +29,9 @@ export default {
   scheduled(_controller: unknown, env: CloudflareEnv, ctx: ExecutionContext) {
     const { db } = bootstrapCloudflarePlatform(env);
     initRepo(new SqlRepo(db));
-    ctx.waitUntil(runScheduledMaintenance(null, promise => ctx.waitUntil(promise)));
+    ctx.waitUntil(
+      resolveScheduledRuntimeLocation().then(runtimeLocation =>
+        runScheduledMaintenance(runtimeLocation, promise => ctx.waitUntil(promise))),
+    );
   },
 };

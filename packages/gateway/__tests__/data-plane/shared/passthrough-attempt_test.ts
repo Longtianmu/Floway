@@ -1,11 +1,17 @@
 import { Hono } from 'hono';
-import { test } from 'vitest';
+import { beforeEach, test } from 'vitest';
 
 import { passthroughAttempt } from '../../../src/data-plane/shared/passthrough-attempt.ts';
 import type { RawAttemptResult } from '../../../src/data-plane/shared/raw-attempt-result.ts';
 import type { AuthVars } from '../../../src/middleware/auth.ts';
+import { initRepo } from '../../../src/repo/index.ts';
+import { InMemoryRepo } from '../../repo/memory.ts';
 import { mockGatewayCtx } from '../../test-utils/gateway-ctx.ts';
 import { assertEquals, assertExists, stubModelCandidate, stubUpstream } from '@floway-dev/test-utils';
+
+beforeEach(() => {
+  initRepo(new InMemoryRepo());
+});
 
 // Drives one attempt against a canned upstream response, through the same Hono
 // context the serve layer builds.
@@ -16,7 +22,7 @@ const runPassthroughAttempt = async (upstream: Response): Promise<RawAttemptResu
       ...base.upstream,
       kind: 'custom',
       instance: stubUpstream({
-        callOpenAIEmbeddings: async () => ({ http: upstream, modelKey: 'test-model' }),
+        callOpenAIEmbeddings: async () => ({ http: upstream }),
       }),
     },
   });

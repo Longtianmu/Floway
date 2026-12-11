@@ -109,7 +109,6 @@ test('generate native target applies role compatibility flags in target-chain or
     return {
       ok: true,
       events: makeProtocolFrames(makeOpenAIChatCompletionsEvents()),
-      modelKey: 'k',
       http: { status: 200, headers: new Headers() },
     };
   });
@@ -149,7 +148,7 @@ test('generate translates through the Anthropic Messages target when only that e
   let anthropicBeta: readonly string[] | undefined;
   const callAnthropicMessages = vi.fn(async (_model, _body, _signal, opts): Promise<UpstreamStreamResult<AnthropicMessagesStreamEventEx>> => {
     anthropicBeta = opts?.anthropicBeta;
-    return { ok: true, events: makeProtocolFrames(makeAnthropicMessagesEvents()), modelKey: 'k', http: { status: 200, headers: new Headers() } };
+    return { ok: true, events: makeProtocolFrames(makeAnthropicMessagesEvents()), http: { status: 200, headers: new Headers() } };
   });
   const result = await openaiChatCompletionsAttempt.generate({
     payload: makePayload(),
@@ -178,7 +177,6 @@ test('generate preserves translated instructions before rewriting inline system 
           output: [], error: null, incomplete_details: null,
         },
       }]),
-      modelKey: 'k',
       http: { status: 200, headers: new Headers() },
     };
   });
@@ -219,7 +217,6 @@ test('generate rewrites all system roles to user once on the translated Response
     action: 'generate',
     ok: false,
     http: Response.json({ error: { message: 'upstream error' } }, { status: 400 }),
-    modelKey: 'k',
   }));
   await openaiChatCompletionsAttempt.generate({
     payload: makePayload({
@@ -258,7 +255,6 @@ test('generate translates through GenerateContent and strips model', async () =>
         capturedBody = body;
         return {
           ok: true,
-          modelKey: 'k',
           http: { status: 200, headers: new Headers() },
           events: makeProtocolFrames<GeminiGenerateContentStreamEvent>([{
             responseId: 'gem_chat_1',
@@ -297,7 +293,6 @@ test('generate rewrites translated system instructions on the GenerateContent ta
         return {
           ok: false,
           http: Response.json({ error: { message: 'upstream error' } }, { status: 400 }),
-          modelKey: 'k',
         };
       },
     }),
@@ -321,7 +316,6 @@ const generateWithUsage = async (usage: Record<string, unknown>, enabledFlags: r
   const callOpenAIChatCompletions = vi.fn(async (): Promise<UpstreamStreamResult<OpenAIChatCompletionsStreamEvent>> => ({
     ok: true,
     events: makeProtocolFrames([...makeOpenAIChatCompletionsEvents(), makeUsageChunk(usage)]),
-    modelKey: 'k',
     http: { status: 200, headers: new Headers() },
   }));
   const result = await openaiChatCompletionsAttempt.generate({

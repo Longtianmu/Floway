@@ -24,7 +24,7 @@ import { type DecisionProtocol, type DecisionTarget, type ModelEndpointKey, type
 import { DEFAULT_DECISION_PATHS, serializeDecisionRequest, type CanonicalDecisionRequest } from '@floway-dev/protocols/decision';
 import { parseOpenAIChatCompletionsStream, type OpenAIChatCompletionsPayloadEx, type OpenAIChatCompletionsStreamEvent } from '@floway-dev/protocols/openai-chat-completions';
 import { parseOpenAIResponsesStream, type CanonicalOpenAIResponsesPayload, type OpenAIResponsesResultEx } from '@floway-dev/protocols/openai-responses';
-import { eventResult, getUpstreamRuntimeRepo, headersForAnthropicMessagesCall, jsonRequestBody, serializeOpenAIImagesEditsRequest, readUpstreamApiError, streamingUpstreamCall, bufferedResultToResponse, resolveEffectiveFlags, type ExecuteResult, type FetchInit, type FlagOverrides, type HttpHeaderLines, type UpstreamInstance, type Upstream, type UpstreamCallResult, type UpstreamModel, type UpstreamOpenAIResponsesResult, type UpstreamStreamResult, type TelemetryModelIdentity, type UpstreamCallOptions, type UpstreamRecord } from '@floway-dev/upstream';
+import { eventResult, headersForAnthropicMessagesCall, jsonRequestBody, serializeOpenAIImagesEditsRequest, readUpstreamApiError, streamingUpstreamCall, bufferedResultToResponse, resolveEffectiveFlags, type ExecuteResult, type FetchInit, type FlagOverrides, type HttpHeaderLines, type UpstreamInstance, type Upstream, type UpstreamCallResult, type UpstreamModel, type UpstreamOpenAIResponsesResult, type UpstreamStreamResult, type TelemetryModelIdentity, type UpstreamCallOptions, type UpstreamRecord } from '@floway-dev/upstream';
 
 interface CopilotUpstreamData {
   rawModels: CopilotRawModel[];
@@ -274,9 +274,9 @@ export const createCopilotUpstream = (record: UpstreamRecord): Upstream => {
         body: jsonRequestBody({ ...body, model: rawModel.id }),
         signal,
       },
-      { extraHeaders: headers, fetcher: opts.fetcher, wrapUpstreamCall: opts.wrapUpstreamCall, waitUntil: opts.waitUntil },
+      { extraHeaders: headers, fetcher: opts.fetcher, repo: opts.repo, wrapUpstreamCall: opts.wrapUpstreamCall, waitUntil: opts.waitUntil },
     );
-    return { http: response, modelKey: rawModel.id };
+    return { http: response };
   };
 
   const callStreaming = <TEvent>(
@@ -296,10 +296,9 @@ export const createCopilotUpstream = (record: UpstreamRecord): Upstream => {
           body: jsonRequestBody({ ...body, stream: true, model: rawModel.id }),
           signal,
         },
-        { extraHeaders: headers, fetcher: opts.fetcher, wrapUpstreamCall: opts.wrapUpstreamCall, waitUntil: opts.waitUntil },
+        { extraHeaders: headers, fetcher: opts.fetcher, repo: opts.repo, wrapUpstreamCall: opts.wrapUpstreamCall, waitUntil: opts.waitUntil },
       ),
       parser,
-      rawModel.id,
       signal,
     );
 
@@ -308,23 +307,23 @@ export const createCopilotUpstream = (record: UpstreamRecord): Upstream => {
   // placeholder here only has to satisfy the EventResult contract while the
   // chain runs inside the provider boundary; real telemetry identity is
   // rebuilt downstream with pricing.
-  const placeholderIdentity = (modelKey: string): TelemetryModelIdentity => ({
-    model: modelKey,
+  const placeholderIdentity = (model: string): TelemetryModelIdentity => ({
+    model,
     upstream: copilot.id,
-    modelKey,
     pricing: null,
   });
 
   // Materialize an upstream error body up-front so any interceptor that
   // inspects `result.body` (e.g. rewriteContextWindowError) sees the bytes.
   const liftStream = async <TEvent>(
+    model: string,
     streamPromise: Promise<UpstreamStreamResult<TEvent>>,
   ): Promise<ExecuteResult<ProtocolFrame<TEvent>>> => {
     const stream = await streamPromise;
     if (stream.ok) {
       return eventResult(
         stream.events as AsyncIterable<ProtocolFrame<TEvent>>,
-        placeholderIdentity(stream.modelKey),
+        placeholderIdentity(model),
         { http: stream.http },
       );
     }
@@ -338,18 +337,16 @@ export const createCopilotUpstream = (record: UpstreamRecord): Upstream => {
   // noisy instead of silently dropping the result.
   const lowerToStream = <TEvent>(
     result: ExecuteResult<ProtocolFrame<TEvent>>,
-    modelKey: string,
   ): UpstreamStreamResult<TEvent> => {
     if (result.type === 'events') {
       return {
         ok: true,
         events: result.events as AsyncIterable<ProtocolFrame<TEvent>>,
-        modelKey,
         ...(result.http === undefined ? {} : { http: result.http }),
       };
     }
     if (result.type === 'api-error') {
-      return { ok: false, http: bufferedResultToResponse(result), modelKey };
+      return { ok: false, http: bufferedResultToResponse(result) };
     }
     throw new Error(`Copilot boundary chain produced unexpected ExecuteResult shape '${result.type}'`);
   };
@@ -359,11 +356,11 @@ export const createCopilotUpstream = (record: UpstreamRecord): Upstream => {
     callAlphaSearch: rejectUnsupported('callAlphaSearch'),
     callGeminiGenerateContent: rejectUnsupported('callGeminiGenerateContent'),
     callGeminiGenerateContentCountTokens: rejectUnsupported('callGeminiGenerateContentCountTokens'),
-    getModels: async fetcher => {
-      const fresh = await getUpstreamRuntimeRepo().upstreams.getById(copilot.id);
+    getModels: async ({ fetcher, repo }) => {
+      const fresh = await repo.upstreams.getById(copilot.id);
       if (!fresh) throw new Error(`Copilot upstream ${copilot.id} disappeared mid-request`);
       const known = readCopilotUpstreamState(fresh.state).knownModels ?? emptyKnownModels();
-      const response = await fetchCopilotModels(upstreamConfig, fetcher);
+      const response = await fetchCopilotModels(upstreamConfig, fetcher, repo);
       const now = Date.now();
       const merged = mergeKnownModels(known, response, now);
       // The accumulator merges into whatever is stored at write time, not into
@@ -373,7 +370,7 @@ export const createCopilotUpstream = (record: UpstreamRecord): Upstream => {
       // and a storage failure only costs the next call the entries this one
       // would have added.
       try {
-        await getUpstreamRuntimeRepo().upstreams.saveState(copilot.id, current => {
+        await repo.upstreams.saveState(copilot.id, current => {
           const state = readCopilotUpstreamState(current);
           return {
             ...state,
@@ -404,10 +401,10 @@ export const createCopilotUpstream = (record: UpstreamRecord): Upstream => {
       const result = await runInterceptors<OpenAIChatCompletionsBoundaryCtx, object, ExecuteResult<ProtocolFrame<OpenAIChatCompletionsStreamEvent>>>(
         ctx, {}, COPILOT_OPENAI_CHAT_COMPLETIONS_BOUNDARY, async () => {
           const { model: _ignored, ...wireBody } = ctx.payload;
-          return await liftStream(callStreaming(copilotFetchOpenAIChatCompletions, wireBody, signal, rawModel, [...ctx.headers], parseOpenAIChatCompletionsStream, opts));
+          return await liftStream(model.id, callStreaming(copilotFetchOpenAIChatCompletions, wireBody, signal, rawModel, [...ctx.headers], parseOpenAIChatCompletionsStream, opts));
         },
       );
-      return lowerToStream(result, rawModel.id);
+      return lowerToStream(result);
     },
     callOpenAIResponses: async (model, body, action, signal, opts) => {
       // `service_tier` naming the accelerated lane — `priority`, or its
@@ -457,11 +454,11 @@ export const createCopilotUpstream = (record: UpstreamRecord): Upstream => {
             const response = await copilotFetchOpenAIResponses(
               upstreamConfig,
               { method: 'POST', body: jsonRequestBody(triggered), signal },
-              { extraHeaders: [...ctx.headers], fetcher: opts.fetcher, wrapUpstreamCall: opts.wrapUpstreamCall, waitUntil: opts.waitUntil },
+              { extraHeaders: [...ctx.headers], fetcher: opts.fetcher, repo: opts.repo, wrapUpstreamCall: opts.wrapUpstreamCall, waitUntil: opts.waitUntil },
             );
-            if (!response.ok) return { action: 'compact', ok: false, http: response, modelKey: rawModel.id };
+            if (!response.ok) return { action: 'compact', ok: false, http: response };
             const generated = (await response.json()) as OpenAIResponsesResultEx;
-            return { action: 'compact', ok: true, result: compactionResponse(input, generated), modelKey: rawModel.id, http: { status: response.status, headers: response.headers } };
+            return { action: 'compact', ok: true, result: compactionResponse(input, generated), http: { status: response.status, headers: response.headers } };
           }
           default:
             ctx.action satisfies never;
@@ -500,7 +497,6 @@ export const createCopilotUpstream = (record: UpstreamRecord): Upstream => {
               },
               { status: 400 },
             ),
-            modelKey: model.id,
           };
         }
       }
@@ -516,10 +512,10 @@ export const createCopilotUpstream = (record: UpstreamRecord): Upstream => {
       const result = await runInterceptors<AnthropicMessagesBoundaryCtx, object, ExecuteResult<ProtocolFrame<AnthropicMessagesStreamEventEx>>>(
         ctx, {}, COPILOT_ANTHROPIC_MESSAGES_BOUNDARY, async () => {
           const { model: _ignored, ...wireBody } = ctx.payload;
-          return await liftStream(callStreaming(copilotFetchAnthropicMessages, wireBody, signal, rawModel, headersForAnthropicMessagesCall([...ctx.headers], ctx.anthropicBeta), parseAnthropicMessagesStream, opts));
+          return await liftStream(model.id, callStreaming(copilotFetchAnthropicMessages, wireBody, signal, rawModel, headersForAnthropicMessagesCall([...ctx.headers], ctx.anthropicBeta), parseAnthropicMessagesStream, opts));
         },
       );
-      return lowerToStream(result, rawModel.id);
+      return lowerToStream(result);
     },
     callAnthropicMessagesCountTokens: async (model, body, signal, opts) => {
       const ctx = anthropicMessagesBoundaryContext(body, model, opts.headers, opts.anthropicBeta);
@@ -534,7 +530,7 @@ export const createCopilotUpstream = (record: UpstreamRecord): Upstream => {
           return response;
         },
       );
-      return { http: response, modelKey: rawModel.id };
+      return { http: response };
     },
     callOpenAIEmbeddings: (model, body, signal, opts) => call(copilotFetchOpenAIEmbeddings, copilotOpenAIEmbeddingsBody(body), signal, rawModelFor(model, 'openaiEmbeddings'), [...opts.headers], opts),
     callOpenAIImagesGenerations: (model, body, signal, opts) =>
@@ -551,9 +547,9 @@ export const createCopilotUpstream = (record: UpstreamRecord): Upstream => {
       const response = await copilotFetchOpenAIImagesEdits(
         upstreamConfig,
         { method: 'POST', body, signal },
-        { extraHeaders: [...opts.headers], fetcher: opts.fetcher, wrapUpstreamCall: opts.wrapUpstreamCall, waitUntil: opts.waitUntil },
+        { extraHeaders: [...opts.headers], fetcher: opts.fetcher, repo: opts.repo, wrapUpstreamCall: opts.wrapUpstreamCall, waitUntil: opts.waitUntil },
       );
-      return { http: response, modelKey: rawModel.id };
+      return { http: response };
     },
     callOpenAIAudioTranscriptions: rejectUnsupported('callOpenAIAudioTranscriptions'),
     callRerank: rejectUnsupported('callRerank'),
@@ -566,9 +562,9 @@ export const createCopilotUpstream = (record: UpstreamRecord): Upstream => {
         upstreamConfig,
         target.path ?? DEFAULT_DECISION_PATHS[target.protocol],
         { method: 'POST', body: jsonRequestBody(body), signal },
-        { extraHeaders: [...opts.headers], fetcher: opts.fetcher, wrapUpstreamCall: opts.wrapUpstreamCall },
+        { extraHeaders: [...opts.headers], fetcher: opts.fetcher, repo: opts.repo, wrapUpstreamCall: opts.wrapUpstreamCall },
       );
-      return { http: response, modelKey: rawModel.id, target };
+      return { http: response, target };
     },
   };
 

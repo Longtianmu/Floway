@@ -29,6 +29,7 @@ import { parseCopilotUpstreamConfig } from '@floway-dev/upstream-copilot';
 import { assertCustomUpstreamRecord } from '@floway-dev/upstream-custom';
 import { assertKimiCodeUpstreamRecord } from '@floway-dev/upstream-kimi-code';
 import { assertOllamaUpstreamRecord } from '@floway-dev/upstream-ollama';
+import { assertVertexUpstreamRecord } from '@floway-dev/upstream-vertex';
 
 export interface SerializedProxy {
   id: string;
@@ -125,6 +126,7 @@ const normalizeUpstreamConfig = (record: UpstreamRecord): unknown => {
   switch (record.kind) {
   case 'custom': return assertCustomUpstreamRecord(record).config;
   case 'azure': return assertAzureUpstreamRecord(record).config;
+  case 'vertex': return assertVertexUpstreamRecord(record).config;
   case 'kimi-code': return assertKimiCodeUpstreamRecord(record).config;
   case 'ollama': return assertOllamaUpstreamRecord(record).config;
   case 'chatgpt':
@@ -351,7 +353,6 @@ const usageFieldsSchema = z.object({
   keyId: nonEmptyStringWithError(invalidUsageField),
   model: nonEmptyStringWithError(invalidUsageField),
   upstream: z.union([z.string(), z.null()], { error: invalidUsageField }),
-  modelKey: nonEmptyStringWithError(invalidUsageField),
   hour: z.string({ error: invalidUsageField }).regex(SEARCH_USAGE_HOUR_PATTERN, { error: invalidUsageField }),
   requests: nonNegativeSafeIntegerSchema(invalidUsageField),
 });

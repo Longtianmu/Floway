@@ -2,20 +2,20 @@ import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
 import { decisionAttempt, type DecisionAttemptResult } from './attempt.ts';
-import type { UsageQuantities } from '../../repo/types.ts';
+import type { TokenUsage } from '../../repo/types.ts';
 import { backgroundSchedulerFromContext } from '../../runtime/background.ts';
-import { createGatewayCtxFromHono, finalizeGatewayResponse, type GatewayCtx } from '../shared/gateway-ctx.ts';
+import { createGatewayCtxFromHono, finalizeGatewayResponse } from '../shared/gateway-ctx.ts';
 import { iterateCandidates } from '../shared/iterate-candidates.ts';
 import { userQuotaErrorResponse } from '../shared/quota-response.ts';
 import { readRequestBody, takeRequestBody } from '../shared/request-body.ts';
-import { recordFailedRequest, type PerformanceTelemetryContext } from '../shared/telemetry/performance.ts';
-import { settleUsageMeasurement } from '../shared/telemetry/settle.ts';
+import { recordFailedRequest } from '../shared/telemetry/performance.ts';
+import { settle } from '../shared/telemetry/settle.ts';
+import { tokenUsage } from '../shared/telemetry/usage.ts';
 import { forwardUpstreamResponse } from '../shared/upstream-response.ts';
 import { enumerateModelCandidates } from '../upstreams/resolution.ts';
-import { parseDecimalString, parseJSONWithRawNumbers, type DecisionProtocol } from '@floway-dev/protocols/common';
-import { parseDecisionRequest, parseDecisionResponse, parseDecisionUsage, renderDecisionResponse, type ParsedDecisionRequest } from '@floway-dev/protocols/decision';
+import { parseJSONWithRawNumbers, splitInclusiveInputTokens, type DecisionProtocol } from '@floway-dev/protocols/common';
+import { parseDecisionRequest, parseDecisionResponse, parseDecisionUsage, renderDecisionResponse, type DecisionUsage, type ParsedDecisionRequest } from '@floway-dev/protocols/decision';
 import { toInternalDebugError } from '@floway-dev/upstream';
-import type { TelemetryModelIdentity } from '@floway-dev/upstream';
 
 const apiError = (c: Context, message: string, status: ContentfulStatusCode): Response =>
   c.json({ error: { message, type: 'api_error' } }, status);
@@ -30,19 +30,20 @@ const parseJson = (bytes: Uint8Array): unknown => {
   }
 };
 
-// Floway bills decision models on input tokens only. A provider that reports no
-// usage still records the request through recordPerformance.
-const settleDecision = (
-  ctx: GatewayCtx,
-  performanceContext: PerformanceTelemetryContext,
-  identity: TelemetryModelIdentity,
-  usage: { inputTokens?: number } | undefined,
-  failed: boolean,
-): Promise<void> => {
-  const quantities: UsageQuantities = {};
-  if (usage?.inputTokens !== undefined) quantities.input_tokens = parseDecimalString(String(usage.inputTokens));
-  const pricingFacts = usage?.inputTokens === undefined ? {} : { inputTokens: usage.inputTokens };
-  return settleUsageMeasurement(ctx, performanceContext, identity, { quantities, pricingFacts, dumpTokenUsage: null }, failed);
+// Decision models bill disjoint input and prompt-caching tokens; output tokens
+// carry no charge and are omitted from the settled TokenUsage.
+const decisionTokenUsage = (usage: DecisionUsage | undefined): TokenUsage | null => {
+  if (usage?.inputTokens === undefined) return null;
+  const { input, cacheRead, cacheWrite } = splitInclusiveInputTokens(
+    usage.inputTokens,
+    usage.cachedTokens,
+    usage.cacheWriteTokens,
+  );
+  return tokenUsage({
+    input,
+    input_cache_read: cacheRead,
+    input_cache_write: cacheWrite,
+  });
 };
 
 const unsupportedMessage = (model: string): string => `Model ${model} does not support decision.`;
@@ -71,7 +72,7 @@ export const decision = (sourceProtocol: DecisionProtocol) => async (c: Context)
   });
 
   let terminal: DecisionAttemptResult | undefined;
-  let measuredUsage: { inputTokens?: number } | undefined;
+  let billedUsage: TokenUsage | null = null;
   let usageSettled = false;
   try {
     const { candidates, sawModel } = await enumerateModelCandidates({
@@ -108,7 +109,7 @@ export const decision = (sourceProtocol: DecisionProtocol) => async (c: Context)
 
     if (!terminal.http.ok) {
       ctx.dump?.error('upstream', terminal.identity.upstream);
-      await settleDecision(ctx, terminal.performance, terminal.identity, undefined, true);
+      await settle(ctx, terminal.performance, terminal.identity, null, true);
       usageSettled = true;
       return finalizeGatewayResponse(ctx, forwardUpstreamResponse(terminal.http));
     }
@@ -128,26 +129,26 @@ export const decision = (sourceProtocol: DecisionProtocol) => async (c: Context)
         error instanceof Error ? error.message : String(error),
       );
       ctx.dump?.success(terminal.identity, null);
-      await settleDecision(ctx, terminal.performance, terminal.identity, undefined, false);
+      await settle(ctx, terminal.performance, terminal.identity, null, false);
       usageSettled = true;
       return finalizeGatewayResponse(ctx, forwardUpstreamResponse(terminal.http));
     }
-    measuredUsage = parseDecisionUsage(upstreamBody);
+    billedUsage = decisionTokenUsage(parseDecisionUsage(upstreamBody));
     if (sameProtocol) {
-      ctx.dump?.success(terminal.identity, null);
-      await settleDecision(ctx, terminal.performance, terminal.identity, measuredUsage, false);
+      ctx.dump?.success(terminal.identity, billedUsage);
+      await settle(ctx, terminal.performance, terminal.identity, billedUsage, false);
       usageSettled = true;
       return finalizeGatewayResponse(ctx, forwardUpstreamResponse(terminal.http));
     }
     const canonical = parseDecisionResponse(terminal.target.protocol, upstreamBody);
     const rendered = renderDecisionResponse(sourceProtocol, canonical);
-    ctx.dump?.success(terminal.identity, null);
-    await settleDecision(ctx, terminal.performance, terminal.identity, measuredUsage, false);
+    ctx.dump?.success(terminal.identity, billedUsage);
+    await settle(ctx, terminal.performance, terminal.identity, billedUsage, false);
     usageSettled = true;
     return finalizeGatewayResponse(ctx, forwardUpstreamResponse(terminal.http, { body: JSON.stringify(rendered) }));
   } catch (error) {
     if (terminal !== undefined && !usageSettled) {
-      await settleDecision(ctx, terminal.performance, terminal.identity, measuredUsage, true);
+      await settle(ctx, terminal.performance, terminal.identity, billedUsage, true);
     } else if (terminal === undefined) {
       recordFailedRequest(ctx, ctx.attempt.telemetry);
     }

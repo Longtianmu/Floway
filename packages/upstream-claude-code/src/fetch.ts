@@ -12,14 +12,15 @@ import { claudeCodeQuotaMetrics } from './upstream-metrics.ts';
 import type { AnthropicMessagesPayload, AnthropicMessagesStreamEventEx } from '@floway-dev/protocols/anthropic-messages';
 import { parseAnthropicMessagesStream } from '@floway-dev/protocols/anthropic-messages';
 import type { ProtocolFrame, SseFrame } from '@floway-dev/protocols/common';
-import { recordUpstreamMetrics } from '@floway-dev/upstream';
 import {
-  getUpstreamRuntimeRepo,
   headersForAnthropicMessagesCall,
   jsonRequestBody,
+  recordUpstreamMetrics,
   streamingUpstreamCall,
   type AnthropicMessagesUpstreamCallOptions,
   type UpstreamModel,
+  type UpstreamRuntimeRepo,
+  type UpstreamsRepoSlim,
   type UpstreamStreamResult,
 } from '@floway-dev/upstream';
 import { buildClaudeCodeReshapedHeaders } from '@floway-dev/upstream/client-profiles';
@@ -114,7 +115,12 @@ const observedClaudeCodeMessagesStream = async function* (
   }
 };
 
-const persistQuotaSnapshot = async (upstreamId: string, modelId: string, snapshot: ClaudeCodeQuotaSnapshot): Promise<void> => {
+const persistQuotaSnapshot = async (
+  repo: UpstreamRuntimeRepo,
+  upstreamId: string,
+  modelId: string,
+  snapshot: ClaudeCodeQuotaSnapshot,
+): Promise<void> => {
   // Stamped before the write: the mutator is replayed on a lost race and must
   // return the same document each time, and this records when the snapshot was
   // observed rather than which attempt landed it.
@@ -123,7 +129,7 @@ const persistQuotaSnapshot = async (upstreamId: string, modelId: string, snapsho
   // retried against whoever won the row, so only that view describes the
   // snapshot this write actually replaced.
   let previousAccount!: ClaudeCodeAccountCredential;
-  await getUpstreamRuntimeRepo().upstreams.saveState(upstreamId, current => {
+  await repo.upstreams.saveState(upstreamId, current => {
     const state = readClaudeCodeUpstreamState(current);
     previousAccount = state.accounts[0];
     return replaceSoleAccount(state, account => ({
@@ -131,7 +137,7 @@ const persistQuotaSnapshot = async (upstreamId: string, modelId: string, snapsho
       quotaSnapshot: { fetchedAt, modelId, data: snapshot },
     }));
   });
-  await recordUpstreamMetrics(upstreamId, claudeCodeQuotaMetrics(snapshot), fetchedAt);
+  await recordUpstreamMetrics(repo, upstreamId, claudeCodeQuotaMetrics(snapshot), fetchedAt);
   const priorStatus = previousAccount.quotaSnapshot === null ? null : previousAccount.quotaSnapshot.data.status;
   // Emit only on transition. Persisting every response would flood the log
   // with one event per request; the dashboard already reads the snapshot
@@ -163,6 +169,7 @@ const persistQuotaSnapshot = async (upstreamId: string, modelId: string, snapsho
 // promise still runs to completion under the host event loop
 // — and tests can observe it by awaiting a microtask flush.
 const persistQuotaFromHeadersFireAndForget = (
+  repo: UpstreamRuntimeRepo,
   upstreamId: string,
   modelId: string,
   headers: Headers,
@@ -170,7 +177,7 @@ const persistQuotaFromHeadersFireAndForget = (
 ): void => {
   const snapshot = parseClaudeCodeQuotaHeaders(headers);
   if (Object.keys(snapshot.raw).length === 0) return;
-  const persist = persistQuotaSnapshot(upstreamId, modelId, snapshot).catch(error => {
+  const persist = persistQuotaSnapshot(repo, upstreamId, modelId, snapshot).catch(error => {
     logWarn('claude_code_quota_persist_failed', {
       upstream_id: upstreamId,
       error: String(error),
@@ -238,6 +245,7 @@ const detectTerminalSentinel = (status: number, bodyText: string): string | null
 // the first signal. Merging the two helpers would force conditional dispatch
 // on every one of these axes.
 const persistTerminalAccountState = async (
+  repo: UpstreamsRepoSlim,
   upstreamId: string,
   terminalMessage: string,
   reason: string,
@@ -247,7 +255,7 @@ const persistTerminalAccountState = async (
   // replay must produce the same document.
   const flippedAt = new Date().toISOString();
   let previousAccount!: ClaudeCodeAccountCredential;
-  await getUpstreamRuntimeRepo().upstreams.saveState(upstreamId, current => {
+  await repo.saveState(upstreamId, current => {
     const state = readClaudeCodeUpstreamState(current);
     previousAccount = state.accounts[0];
     if (previousAccount.state !== 'active') return state;
@@ -280,6 +288,7 @@ const persistTerminalAccountState = async (
 // sent, so we register the persist with `waitUntil` when the gateway
 // supplied it.
 const maybePersistTerminalFromBodyFireAndForget = (
+  repo: UpstreamsRepoSlim,
   upstreamId: string,
   response: Response,
   waitUntil: ((promise: Promise<unknown>) => void) | undefined,
@@ -306,7 +315,7 @@ const maybePersistTerminalFromBodyFireAndForget = (
       upstream_status: response.status,
       reason,
     });
-    await persistTerminalAccountState(upstreamId, terminalMessage, reason, response.status);
+    await persistTerminalAccountState(repo, upstreamId, terminalMessage, reason, response.status);
   })().catch(error => {
     logWarn('claude_code_terminal_sentinel_persist_failed', {
       upstream_id: upstreamId,
@@ -317,11 +326,9 @@ const maybePersistTerminalFromBodyFireAndForget = (
 };
 
 const syntheticReturn = (
-  upstreamModelId: string,
   response: Response,
 ): UpstreamStreamResult<AnthropicMessagesStreamEventEx> => ({
   ok: false,
-  modelKey: upstreamModelId,
   http: response,
 });
 
@@ -330,18 +337,17 @@ const syntheticReturn = (
 // call site and the 401-retry branch so the catch shape lives in one place.
 const ensureOrSession503 = async (
   opts: CallClaudeCodeAnthropicMessagesOptions,
-  upstreamModelId: string,
 ): Promise<EnsuredAccessToken | UpstreamStreamResult<AnthropicMessagesStreamEventEx>> => {
   try {
     return await ensureClaudeCodeAccessToken({
       upstreamId: opts.upstreamId,
-      repo: getUpstreamRuntimeRepo().upstreams,
+      repo: opts.call.repo.upstreams,
       fetcher: opts.call.fetcher,
     });
   } catch (err) {
     if (err instanceof ClaudeCodeOAuthSessionTerminatedError) {
       // ensureClaudeCodeAccessToken already persisted the terminal state.
-      return syntheticReturn(upstreamModelId, synthetic503(`Claude Code refresh failed: ${err.upstreamMessage}`));
+      return syntheticReturn(synthetic503(`Claude Code refresh failed: ${err.upstreamMessage}`));
     }
     throw err;
   }
@@ -351,19 +357,16 @@ export const callClaudeCodeAnthropicMessages = async (
   opts: CallClaudeCodeAnthropicMessagesOptions,
 ): Promise<UpstreamStreamResult<AnthropicMessagesStreamEventEx>> => {
   // `opts.model.id` is the public alias on the catalog; the dated upstream id
-  // Anthropic expects on the wire — and that the pricing table keys by — rides
-  // on `opts.model.upstreamData.upstreamModelId`. Resolve once so synthetic
-  // gates, the wire body, and the streaming-call modelKey all surface the
-  // same dated id.
+  // Anthropic expects on the wire rides on `opts.model.upstreamData.upstreamModelId`.
   const upstreamModelId = (opts.model.upstreamData as ClaudeCodeUpstreamData).upstreamModelId;
 
-  const fresh = await getUpstreamRuntimeRepo().upstreams.getById(opts.upstreamId);
+  const fresh = await opts.call.repo.upstreams.getById(opts.upstreamId);
   if (!fresh) throw new Error(`Claude Code upstream ${opts.upstreamId} disappeared mid-request`);
   const state = readClaudeCodeUpstreamState(fresh.state);
   const account = state.accounts[0];
 
   if (account.state !== 'active') {
-    return syntheticReturn(upstreamModelId, synthetic503(
+    return syntheticReturn(synthetic503(
       `Claude Code account is ${account.state}: ${account.stateMessage}`,
     ));
   }
@@ -372,15 +375,15 @@ export const callClaudeCodeAnthropicMessages = async (
   const now = new Date();
   const resetIso = claudeCodeRateLimitedUntil(account.quotaSnapshot, now.getTime(), upstreamModelId);
   if (resetIso !== null) {
-    return syntheticReturn(upstreamModelId, synthetic429(
+    return syntheticReturn(synthetic429(
       `Claude Code upstream rate-limited until ${resetIso}`,
       resetIso,
       now,
     ));
   }
 
-  const ensured = await ensureOrSession503(opts, upstreamModelId);
-  if ('modelKey' in ensured) return ensured;
+  const ensured = await ensureOrSession503(opts);
+  if ('ok' in ensured) return ensured;
 
   return await performUpstreamCall(opts, upstreamModelId, ensured, false);
 };
@@ -448,19 +451,18 @@ const performUpstreamCall = async (
     // limited gate above stays accurate as the window evolves. Other
     // statuses (4xx/5xx outside 429) carry no quota signal so we skip them.
     if (response.ok || response.status === 429) {
-      persistQuotaFromHeadersFireAndForget(opts.upstreamId, upstreamModelId, response.headers, waitUntil);
+      persistQuotaFromHeadersFireAndForget(opts.call.repo, opts.upstreamId, upstreamModelId, response.headers, waitUntil);
     }
     // 400 / 403 may carry the credential-class terminal sentinels — the
     // detector is body-shape-defensive and only flips on a real match, so
     // unrelated 400s (`max_tokens` validation, etc.) pass straight through.
-    maybePersistTerminalFromBodyFireAndForget(opts.upstreamId, response, waitUntil);
+    maybePersistTerminalFromBodyFireAndForget(opts.call.repo.upstreams, opts.upstreamId, response, waitUntil);
     return response;
   });
 
   const result = await streamingUpstreamCall(
     upstreamFetch,
     (body, parserOptions) => parseAnthropicMessagesStream(body, { ...parserOptions, onSseFrame: observeRawSseFrame }),
-    upstreamModelId,
     opts.signal,
   );
 
@@ -472,10 +474,10 @@ const performUpstreamCall = async (
     // boundary reports the real upstream message rather than masking it.
     await invalidateClaudeCodeAccessToken({
       upstreamId: opts.upstreamId,
-      repo: getUpstreamRuntimeRepo().upstreams,
+      repo: opts.call.repo.upstreams,
     });
-    const ensured = await ensureOrSession503(opts, upstreamModelId);
-    if ('modelKey' in ensured) return ensured;
+    const ensured = await ensureOrSession503(opts);
+    if ('ok' in ensured) return ensured;
     return await performUpstreamCall(opts, upstreamModelId, ensured, true);
   }
 
