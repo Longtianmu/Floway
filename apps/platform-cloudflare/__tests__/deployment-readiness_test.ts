@@ -66,7 +66,11 @@ test('deployment readiness checks the bound D1 schema before and after the model
     const oldSchema = await listUpstreams();
     expect(oldSchema.status).toBe(500);
     expect(await oldSchema.text()).toMatch(/no such (table: upstream_models|column: kind)/);
-    await apply(files.filter(name => !beforeCatalog.includes(name)));
+    const enableKeys = '0108_api_key_enabled.sql';
+    await apply(files.filter(name => !beforeCatalog.includes(name) && name < enableKeys));
+    await check(false);
+    expect(String(errors.mock.lastCall?.[1])).toContain('no such column: keys.enabled');
+    await apply(files.filter(name => name >= enableKeys));
     await check(true);
     const migrated = await listUpstreams();
     const listing = await migrated.json();

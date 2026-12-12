@@ -72,12 +72,12 @@ test('migration 0107 removes retired options and restores cached Custom flags wi
     const row = storedModel.get(upstreamId, modelId) as { model_json: string; disabled: number };
     return { model: decodeUpstreamModel(row.model_json, upstreamId), disabled: row.disabled };
   };
-  expect(readModel('profile-defaults').model.enabledFlags).toEqual(new Set(['strip-billing-attribution', 'vendor-qwen']));
-  expect(readModel('profile-overrides').model.enabledFlags).toEqual(new Set(['rewrite-disallowed-mid-conv-system-to-user', 'vendor-qwen']));
+  expect(readModel('profile-defaults').model.enabledFlags).toEqual(['strip-billing-attribution', 'vendor-qwen']);
+  expect(readModel('profile-overrides').model.enabledFlags).toEqual(['rewrite-disallowed-mid-conv-system-to-user', 'vendor-qwen']);
   const manualModel = readModel('profile-overrides', 'public');
-  expect(manualModel.model.enabledFlags).toEqual(new Set(['strip-billing-attribution', 'vendor-qwen']));
+  expect(manualModel.model.enabledFlags).toEqual(['strip-billing-attribution', 'vendor-qwen']);
   expect(manualModel.disabled).toBe(1);
   const native = readModel('native').model;
-  expect(native.enabledFlags).toEqual(new Set(['rewrite-disallowed-mid-conv-system-to-user']));
+  expect(native.enabledFlags).toEqual(['rewrite-disallowed-mid-conv-system-to-user']);
   expect(native.flagOverrides).toEqual({ 'vendor-qwen': false });
 });

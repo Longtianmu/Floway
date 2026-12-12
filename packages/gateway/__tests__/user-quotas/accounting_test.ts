@@ -25,7 +25,7 @@ const makeQuota = (overrides: Partial<QuotaRecord> = {}): QuotaRecord => ({
 
 const seedKey = async (repo: Repo) => {
   await repo.apiKeys.save({
-    id: 'key-1', name: 'Test key', key: 'test-raw', userId: 1, serverSecret: '00'.repeat(32),
+    id: 'key-1', name: 'Test key', key: 'test-raw', userId: 1, enabled: true, serverSecret: '00'.repeat(32),
     createdAt: new Date(0).toISOString(), upstreamIds: null, randomizeUpstreams: false, deletedAt: null,
     dumpRetentionSeconds: null, openaiResponsesRetentionSeconds: 0,
   });

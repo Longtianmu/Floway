@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 import { FlowayMaintenanceError } from '../../src/api/client';
 import { getSessionToken, setSessionToken } from '../../src/auth/session';
-import { clientLoader, shouldRevalidate } from '../../src/routes/dashboard';
+import { clientLoader, resolveDashboardTransition, shouldRevalidate } from '../../src/routes/dashboard';
 import { requireDashboardAdmin, requireDashboardPermissions, requireDashboardUser } from '../../src/routes/guards';
 import { useAuthStore } from '../../src/stores/auth-store';
 import { stubLocalStorage } from '../local-storage-stub';
@@ -77,4 +77,32 @@ test('dashboard auth refreshes on pathname navigation but not query-only navigat
   } as never);
   expect(check('http://localhost/dashboard?tab=a', 'http://localhost/dashboard?tab=b')).toBe(false);
   expect(check('http://localhost/dashboard', 'http://localhost/dashboard/services/api-keys')).toBe(true);
+});
+
+test('dashboard transitions slide only across depth changes and use entrance for same-depth switches', () => {
+  const root = '/dashboard/services/api-keys';
+  expect(resolveDashboardTransition({
+    fromPathname: root,
+    fromSubpageRoot: root,
+    toPathname: `${root}/key-1`,
+    toSubpageRoot: root,
+  })).toBe('slide-forward');
+  expect(resolveDashboardTransition({
+    fromPathname: `${root}/key-1`,
+    fromSubpageRoot: root,
+    toPathname: root,
+    toSubpageRoot: root,
+  })).toBe('slide-back');
+  expect(resolveDashboardTransition({
+    fromPathname: `${root}/key-1`,
+    fromSubpageRoot: root,
+    toPathname: `${root}/key-2`,
+    toSubpageRoot: root,
+  })).toBe('entrance');
+  expect(resolveDashboardTransition({
+    fromPathname: `${root}/key-1`,
+    fromSubpageRoot: root,
+    toPathname: '/dashboard/providers/upstreams',
+    toSubpageRoot: null,
+  })).toBe('entrance');
 });
