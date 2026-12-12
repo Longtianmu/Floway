@@ -1,7 +1,8 @@
-import { assertCustomUpstreamRecord } from './config.ts';
+import { assertCustomUpstreamRecord, type CustomUpstreamConfig } from './config.ts';
 import { CUSTOM_DEFAULT_FLAGS } from './defaults.ts';
 import type { CustomModelsResponse, CustomRawModel } from './fetch-models.ts';
 import { inferEndpointsFromModelId } from './infer-endpoints.ts';
+import { directApiPricing } from './pricing.ts';
 import { kindForEndpoints, type ModelEndpoints } from '@floway-dev/protocols/common';
 import {
   publicModelId,
@@ -14,6 +15,7 @@ import {
 
 const customRawToUpstreamModel = (
   model: CustomRawModel,
+  baseUrl: string,
 ): Omit<UpstreamModel, 'kind' | 'endpoints' | 'upstreamData' | 'enabledFlags'> => {
   const partial: Omit<UpstreamModel, 'kind' | 'endpoints' | 'upstreamData' | 'enabledFlags'> = {
     id: model.id,
@@ -35,7 +37,8 @@ const customRawToUpstreamModel = (
   }
   const display = model.display_name ?? model.name;
   if (display !== undefined) partial.display_name = display;
-  if (model.pricing) partial.pricing = model.pricing;
+  const pricing = model.pricing ?? directApiPricing(baseUrl, model.id);
+  if (pricing) partial.pricing = pricing;
   return partial;
 };
 
@@ -53,7 +56,7 @@ const autoModelEndpoints = (model: CustomRawModel, configured: ModelEndpoints): 
 
 const finalizeCustomModels = (
   response: CustomModelsResponse,
-  configuredEndpoints: ModelEndpoints,
+  config: CustomUpstreamConfig,
   enabledFlags: readonly FlagId[],
 ): UpstreamModel[] => {
   const models: UpstreamModel[] = [];
@@ -63,10 +66,10 @@ const finalizeCustomModels = (
     // wires. The auto row remains visible in the dashboard's fetch result, but
     // only a manual row with rerankTarget enters the routable provider catalog.
     if (rawModel.kind === 'rerank' || rawModel.kind === 'decision') continue;
-    const endpoints = autoModelEndpoints(rawModel, configuredEndpoints);
+    const endpoints = autoModelEndpoints(rawModel, config.endpoints);
     const kind = kindForEndpoints(endpoints);
     models.push({
-      ...customRawToUpstreamModel(rawModel),
+      ...customRawToUpstreamModel(rawModel, config.baseUrl),
       kind,
       endpoints,
       upstreamData: rawModel.id,
@@ -111,7 +114,6 @@ export const projectCustomModels = (
   response?: CustomModelsResponse,
 ): UpstreamModel[] => {
   const { config } = assertCustomUpstreamRecord(record);
-  const configuredEndpoints = config.endpoints;
   // Only the upstream layer applies to auto models (no per-model override
   // layer). Manual models layer their own flag overrides on top.
   const upstreamFlags = resolveEffectiveFlags([CUSTOM_DEFAULT_FLAGS, record.flagOverrides]);
@@ -125,5 +127,5 @@ export const projectCustomModels = (
   // Drop any auto-fetched model whose id is pinned by a manual override so
   // the manual copy is the only one emitted for that id.
   const filtered: CustomModelsResponse = { data: response.data.filter(raw => !overriddenIds.has(raw.id)) };
-  return [...effectiveManualModels, ...finalizeCustomModels(filtered, configuredEndpoints, upstreamFlags)];
+  return [...effectiveManualModels, ...finalizeCustomModels(filtered, config, upstreamFlags)];
 };

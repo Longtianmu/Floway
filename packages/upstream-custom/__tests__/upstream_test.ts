@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { customUpstreamRegistration } from '../src/index.ts';
 import { directFetcher, isReplayableBody, readReplayableBody, type Fetcher, type FetchInit } from '@floway-dev/http';
 import { isStream, type HostScope } from '@floway-dev/pipeline';
-import type { ModelPricing } from '@floway-dev/protocols/common';
+import { perMillionTokenRates, priceRequest, type ModelPricing } from '@floway-dev/protocols/common';
 import { parseRerankRequest } from '@floway-dev/protocols/rerank';
 import {
   jsonResponse,
@@ -26,6 +26,7 @@ const readBodyJson = async (body: FetchInit['body']): Promise<unknown> =>
   JSON.parse(await new Response(isReplayableBody(body) ? await readReplayableBody(body) : (body ?? null)).text());
 
 interface BuildOptions {
+  baseUrl?: string;
   ingressHeadersRules?: { key: string; value: string | null }[];
   modelsFetchEnabled?: boolean;
 }
@@ -47,7 +48,7 @@ const buildCustomUpstream = (options: BuildOptions = {}): UpstreamRecord & { rea
   modelPrefix: null,
   hue: 210,
   config: {
-    baseUrl: 'https://custom.example.com',
+    baseUrl: options.baseUrl ?? 'https://custom.example.com',
     apiKey: 'sk-test',
     endpoints: { openaiChatCompletions: {} },
     ingressHeadersRules: options.ingressHeadersRules ?? [],
@@ -125,6 +126,40 @@ describe('customUpstreamRegistration', () => {
       },
     );
     expect(fetchCalls).toBe(0);
+  });
+
+  test('only the direct OpenAI catalog fills missing GPT-6.3 Astra prices across both context bands', async () => {
+    // https://developers.openai.com/api/docs/models/gpt-6.3-astra
+    const id = 'gpt-6.3-astra';
+    const origin = 'https://api.openai.com';
+    const getModels = (baseUrl: string, pricing?: ModelPricing, manualModels: UpstreamModelConfig[] = []) =>
+      customUpstreamRegistration.getModels(buildCustomUpstream({ baseUrl }), {
+        fetcher: async () => jsonResponse({ data: [{ id, owned_by: 'system', pricing }, { id: `${id}-healthcare` }, { id: `${id}-2026-12-11` }] }),
+        repo: stubUpstreamRuntimeRepo(),
+        manualModels,
+      });
+    const [astra, healthcare, dated] = await getModels(`${origin}/`);
+    expect(astra?.owned_by).toBe('system');
+    expect(healthcare?.id).toBe(`${id}-healthcare`);
+    expect(dated?.id).toBe(`${id}-2026-12-11`);
+    expect(healthcare?.pricing).toBeUndefined();
+    expect(dated?.pricing).toBeUndefined();
+    const rates = (inputTokens: number, serviceTier?: string) => priceRequest(astra?.pricing ?? null, { inputTokens, serviceTier }).rates;
+    expect(rates(272000)).toEqual(perMillionTokenRates({ input_tokens: '8', input_cache_read_tokens: '0.4', input_cache_write_tokens: '10', output_tokens: '40' }));
+    expect(rates(272001)).toEqual(perMillionTokenRates({ input_tokens: '16', input_cache_read_tokens: '0.8', input_cache_write_tokens: '20', output_tokens: '60' }));
+    expect(rates(272000, 'priority')).toEqual(perMillionTokenRates({ input_tokens: '16', input_cache_read_tokens: '0.8', input_cache_write_tokens: '20', output_tokens: '80' }));
+    expect(rates(272001, 'priority')).toEqual(perMillionTokenRates({ input_tokens: '32', input_cache_read_tokens: '1.6', input_cache_write_tokens: '40', output_tokens: '120' }));
+    expect(rates(272001, 'flex')).toEqual(rates(272000));
+    const [thirdParty] = await getModels(`${origin}.example`);
+    expect(thirdParty?.id).toBe(id);
+    expect(thirdParty?.pricing).toBeUndefined();
+    const override = { entries: [{ rates: { input_tokens: '1' } }] };
+    expect((await getModels(origin, override))[0]?.pricing).toEqual(override);
+    const manual = { upstreamModelId: id, kind: 'chat' as const, endpoints: { openaiResponses: {} } };
+    const [unpriced] = await getModels(origin, undefined, [manual]);
+    expect(unpriced?.endpoints).toEqual(manual.endpoints);
+    expect(unpriced?.pricing).toBeUndefined();
+    expect((await getModels(origin, undefined, [{ ...manual, pricing: override }]))[0]?.pricing).toEqual(override);
   });
 
   test('a manual model whose upstreamModelId matches an auto-fetched id overrides the auto entry', async () => {
