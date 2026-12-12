@@ -1,12 +1,14 @@
 import { readOllamaAccountUsage } from './account-usage.ts';
 import { OLLAMA_DEFAULT_FLAGS } from './defaults.ts';
+import { getOllamaModels, projectOllamaManualModels } from './models.ts';
+import { ollamaPipelines } from './pipelines/index.ts';
 import { readOllamaUpstreamState } from './state.ts';
 import { resolveUpstreamMetricDisplay } from './upstream-metrics.ts';
-import { createOllamaUpstream } from './upstream.ts';
-import type { UpstreamModule } from '@floway-dev/upstream';
+import { runOllamaScheduledTask } from './usage-probe.ts';
+import { upstreamRegistry, type UpstreamRegistration } from '@floway-dev/upstream';
 
-export const ollamaUpstreamModule: UpstreamModule = {
-  create: createOllamaUpstream,
+export const ollamaUpstreamRegistration: UpstreamRegistration = {
+  kind: 'ollama',
   defaultFlags: OLLAMA_DEFAULT_FLAGS,
   resolveUpstreamMetricDisplay,
   readUpstreamMetricResetAt(record, { name, labels }) {
@@ -17,15 +19,22 @@ export const ollamaUpstreamModule: UpstreamModule = {
     if (name !== 'quota.remaining_percent' || (labels.window !== 'session' && labels.window !== 'weekly')) return null;
     return included[labels.window].resetsAt;
   },
+  pipelines: ollamaPipelines,
+  getModels: getOllamaModels,
+  projectManualModels: projectOllamaManualModels,
+  runScheduledTask: runOllamaScheduledTask,
 };
 
-export { createOllamaUpstream, projectOllamaManualModels } from './upstream.ts';
-export { assertOllamaUpstreamRecord, parseOllamaUpstreamConfig, validateOllamaManualModels, type OllamaUpstreamConfig, type OllamaUpstreamRecord } from './config.ts';
+upstreamRegistry.register(ollamaUpstreamRegistration);
+
+export { projectOllamaManualModels } from './models.ts';
+export {
+  assertOllamaUpstreamRecord,
+  parseOllamaUpstreamConfig,
+  validateOllamaManualModels,
+  type OllamaUpstreamConfig,
+} from './config.ts';
 export { pricingForOllamaModelId } from './pricing.ts';
-export { readOllamaUpstreamState, type OllamaAccountEntry, type OllamaUpstreamState } from './state.ts';
+export { readOllamaUpstreamState, type OllamaUpstreamState } from './state.ts';
 export { isOllamaUsageEnabled, refreshOllamaUsageProbe } from './usage-probe.ts';
 export { fetchOllamaAccount, refreshOllamaAccount } from './account-probe.ts';
-
-export { ollamaMetrics, resolveUpstreamMetricDisplay, resolveUpstreamMetricDisplays } from './upstream-metrics.ts';
-
-export { readOllamaAccountUsage, type OllamaAccountUsage, type OllamaUsageData } from './account-usage.ts';

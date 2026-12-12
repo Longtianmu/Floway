@@ -1,10 +1,11 @@
 import type { OverviewBucket, OverviewBucketId } from './telemetry-bucket-sql.ts';
 import type { AccessPrincipal, AccessRecord, AccessRecordInput } from '../access-control/types.ts';
+import type { PerformanceTelemetryContext } from '../data-plane/shared/telemetry/types.ts';
 import type { WebSearchConfig, WebSearchBackendName } from '../shared/web-search-backends.ts';
 import type { QuotaRecord } from '../user-quotas/schema.ts';
 import type { AgentSetupRepository } from '@floway-dev/agent-setup';
-import type { AliasSelection, AliasTarget, AnnouncedMetadata, BillingMetric, DecimalString, ModelKind, PricingSelector, UserPreferences } from '@floway-dev/protocols/common';
-import type { PerformanceTelemetryContext, UpstreamModel, ModelPrefixConfig, UpstreamMetricIdentity, UpstreamMetricResetThreshold, UpstreamModelConfig, UpstreamModelSource, UpstreamKind, UpstreamRecord } from '@floway-dev/upstream';
+import type { AliasSelection, AliasTarget, AnnouncedMetadata, BillingMetric, DecimalString, ModelKind, ModelPrefixConfig, PricingSelector, UserPreferences } from '@floway-dev/protocols/common';
+import type { UpstreamModel, UpstreamMetricIdentity, UpstreamMetricResetThreshold, UpstreamModelConfig, UpstreamKind, UpstreamRecord } from '@floway-dev/upstream';
 
 export interface UpstreamModelsCacheError {
   message: string;
@@ -169,7 +170,7 @@ export type UsageQuantities = Partial<Record<BillingMetric, DecimalString>>;
 
 // Disjoint protocol-level token counts. Absent keys mean zero for that
 // token category. No key's count overlaps another's. `tier` is only the normalized
-// upstream observation used as a runtime pricing fact; it is projected into the
+// upstream observation used in `PricingContext`; it is projected into the
 // generic `pricingSelector` at recording time and is not persisted directly.
 export interface TokenUsage {
   input?: number;
@@ -196,9 +197,9 @@ export interface WebSearchUsageRecord {
 // output token in microseconds.
 export type PerformanceMetric = 'ttft_ms' | 'tpot_us';
 
-// A performance-summary row is a `PerformanceTelemetryContext` (the provider-
-// facing telemetry identity the recorder threads through the request) plus
-// the aggregation bucket. Keeping the shape a strict extension guarantees a
+// A performance-summary row is a `PerformanceTelemetryContext` (the gateway
+// metering identity the recorder threads through the request) plus the
+// aggregation bucket. Keeping the shape a strict extension guarantees a
 // context can be spread into a dimensions object without repeating field
 // names or drifting them out of sync.
 export interface PerformanceDimensions extends PerformanceTelemetryContext {
@@ -494,6 +495,8 @@ export interface WebSearchConfigRepo {
   save(config: WebSearchConfig): Promise<void>;
 }
 
+export type UpstreamModelSource = 'manual' | 'auto';
+
 export interface UpstreamModelEntry {
   readonly source: UpstreamModelSource;
   readonly model: UpstreamModel;
@@ -548,7 +551,7 @@ export interface UpstreamRepo {
   // gateway's own token-rotation work and by the operator-triggered OAuth
   // refresh / probe routes. The repo reads, applies `mutate`, and writes under
   // a CAS, retrying against the winner when it loses; exhausting the retries
-  // throws. See UpstreamsRepoSlim in @floway-dev/upstream for why the change
+  // throws. See UpstreamStateRepo in @floway-dev/upstream for why the change
   // is a function.
   saveState(id: string, mutate: (current: unknown, version: number) => unknown): Promise<void>;
   publishModelsRefresh(input: ModelsRefreshSuccessInput): Promise<number | null>;

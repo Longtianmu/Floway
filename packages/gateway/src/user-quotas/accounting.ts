@@ -7,13 +7,6 @@ import { addDecimalStrings, compareDecimalStrings, decimalStringIsZero, divideDe
 export const USER_QUOTA_MESSAGE = 'Floway user quota reached.';
 export const USER_QUOTA_CODE = 'user_quota_exceeded';
 
-export class UserQuotaExceededError extends Error {
-  constructor() {
-    super(USER_QUOTA_MESSAGE);
-    this.name = 'UserQuotaExceededError';
-  }
-}
-
 export const hasQuotaCapacity = async (repo: Repo, userId: number, upstreamId: string | null): Promise<boolean> => {
   const quotas = (await repo.userQuotas.list(userId, upstreamId)).filter(quota => quota.enforce);
   const now = Date.now();

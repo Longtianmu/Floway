@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
 import { record, RESET, usage } from './fixtures.ts';
-import { kimiCodeUpstreamModule } from '../src/index.ts';
+import { kimiCodeUpstreamRegistration } from '../src/index.ts';
 import { kimiCodeMetrics, resolveUpstreamMetricDisplay } from '../src/upstream-metrics.ts';
 import { readKimiCodeUsage } from '../src/usage.ts';
 
@@ -14,7 +14,7 @@ test('new subscriptions expose five-hour and monthly quota with a Code contribut
 
 test('does not borrow a deadline from a different Kimi Code plan window', () => {
   const upstream = record();
-  const nextReset = (window: string) => kimiCodeUpstreamModule.readUpstreamMetricResetAt!(upstream, { name: 'quota.used_percent', labels: { window } });
+  const nextReset = (window: string) => kimiCodeUpstreamRegistration.readUpstreamMetricResetAt!(upstream, { name: 'quota.used_percent', labels: { window } });
   expect(nextReset('monthly')).toBe(RESET);
   expect(nextReset('weekly')).toBeNull();
 });

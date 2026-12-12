@@ -45,14 +45,13 @@ test('recordUsage prices audio duration and token metrics together', async () =>
 
   const background: Promise<unknown>[] = [];
   await recordUsage(
-    { apiKeyId: 'key-a', user: (await repo.users.getById(1))!, backgroundScheduler: work => { background.push(work); } },
+    { apiKeyId: 'key-a', userId: 1, backgroundScheduler: work => { background.push(work); } },
     {
       model: 'composite-audio-model',
       upstream: 'upstream-a',
       pricing: basePricing({ input_audio_seconds: '0.0001', input_audio_tokens: '0.000005' }),
     },
-    { input_audio_seconds: '90.5', input_audio_tokens: '2400' },
-    { inputTokens: 2400 },
+    { quantities: { input_audio_seconds: '90.5', input_audio_tokens: '2400' } },
   );
   await Promise.all(background);
 
