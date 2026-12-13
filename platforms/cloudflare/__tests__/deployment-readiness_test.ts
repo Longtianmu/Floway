@@ -70,7 +70,11 @@ test('deployment readiness checks the bound D1 schema before and after the model
     await apply(files.filter(name => !beforeCatalog.includes(name) && name < settings));
     await check(false);
     expect(String(errors.mock.lastCall?.[1])).toContain('no such table: client_settings');
-    await apply(files.filter(name => name >= settings));
+    const blobs = '0112_responses_item_blobs.sql';
+    await apply(files.filter(name => name >= settings && name < blobs));
+    await check(false);
+    expect(String(errors.mock.lastCall?.[1])).toContain('no such table: responses_item_blobs');
+    await apply(files.filter(name => name >= blobs));
     await check(true);
     await db.prepare('ALTER TABLE api_keys RENAME COLUMN enabled TO disabled').run();
     await check(false);

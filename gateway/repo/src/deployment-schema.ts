@@ -6,7 +6,8 @@ export const deploymentSchemaQuery = `SELECT
   m.upstream_id, m.model_id, m.upstream_model_id, m.kind, m.source, m.disabled, m.model_json,
   manual.upstream_id, manual.position, manual.upstream_model_id, manual.public_model_id, manual.kind, manual.config_json,
   config.backend, usage.backend, quota.observed_cycle_start, settlement.spent_usd, keys.enabled,
-  u.option_overrides, responses.parent_prefix_hash, settings.settings_json
+  u.option_overrides, responses.parent_prefix_hash, settings.settings_json,
+  blobs.api_key_id, blobs.item_id, blobs.blob_index, blobs.file_key
 FROM upstreams u
 CROSS JOIN upstream_models m
 CROSS JOIN upstream_manual_models manual
@@ -17,4 +18,5 @@ CROSS JOIN usage_settlements settlement
 CROSS JOIN api_keys keys
 CROSS JOIN upstream_responses_state responses
 CROSS JOIN client_settings settings
+CROSS JOIN responses_item_blobs blobs
 LIMIT 0`;
