@@ -100,7 +100,7 @@ export const createRunFailoverStage = (quotaBody?: (message: string) => unknown)
           denied = true;
           continue;
         }
-        dump?.beginFailoverAttempt();
+        dump?.clearUpstreamAttemptError();
         const call = scope.next({
           ...rest,
           candidate,

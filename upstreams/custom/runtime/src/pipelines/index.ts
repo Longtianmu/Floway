@@ -8,6 +8,7 @@ import { applyCustomProtocolHeaders } from './lib/headers.ts';
 import { customFilterInboundHeadersStage } from './stages/filter-inbound-headers.ts';
 import { customNormalizeGeminiModelStage } from './stages/normalize-gemini-model.ts';
 import { compose, required } from '@floway-dev/pipeline';
+import type { TextValue } from '@floway-dev/protocols/common';
 import { DEFAULT_DECISION_PATHS, serializeDecisionRequest } from '@floway-dev/protocols/decision';
 import type { GeminiCountTokensPayload } from '@floway-dev/protocols/gemini-generate-content';
 import { serializeModelFieldOpenAIAudioTranscriptionRequest } from '@floway-dev/protocols/openai-audio';
@@ -21,6 +22,7 @@ import {
   createDecodeProtocolResponseStage,
   createManageOpenAIResponsesSessionStage,
   joinBaseAndPath,
+  OPERATION_OPENAI_RESPONSES_RESPONSE,
   OPERATION_RESPONSE,
   PROTOCOL_OPS,
   protocolOpSpaces,
@@ -33,10 +35,25 @@ import {
   UPSTREAM_REQUEST,
   upstreamSpace,
   type BuildHttpRequestInput,
+  type OpenAIResponsesSessionPolicy,
   type OutboundHttpRequest,
   type ProtocolOp,
   type UpstreamPipelineMap,
 } from '@floway-dev/upstream';
+
+export const customOpenAIResponsesSessionPolicy: OpenAIResponsesSessionPolicy = {
+  resolveRetentionSeconds: (upstream, model) =>
+    model.options.openaiResponsesStore === 'force-false'
+      ? 0
+      : parseCustomConfigFromSnapshot(upstream).openaiResponsesRetentionSeconds,
+  resolveScopeKey: upstream => {
+    const config = parseCustomConfigFromSnapshot(upstream);
+    return JSON.stringify([
+      joinBaseAndPath(config.baseUrl, pathOverrideFor(config, '/responses')),
+      config.apiKey,
+    ]);
+  },
+};
 
 const buildCustomHttpRequest = <Op extends ProtocolOp>(
   op: Op,
@@ -109,22 +126,12 @@ export const customPipelines = {
     name: `custom:${PROTOCOL_OPS.openaiResponses.slug}`,
     spaces: [upstreamSpace, protocolOpSpaces.openaiResponses],
     request: { ...UPSTREAM_OPENAI_RESPONSES_REQUEST, 'inbound.http.headers': required },
-    response: OPERATION_RESPONSE,
+    response: OPERATION_OPENAI_RESPONSES_RESPONSE,
     stages: [
       customFilterInboundHeadersStage,
       createManageOpenAIResponsesSessionStage({
         name: `custom:${PROTOCOL_OPS.openaiResponses.slug}:manage-session`,
-        resolveRetentionSeconds: (upstream, model) =>
-          model.options.openaiResponsesStore === 'force-false'
-            ? 0
-            : parseCustomConfigFromSnapshot(upstream).openaiResponsesRetentionSeconds,
-        resolveScopeKey: upstream => {
-          const config = parseCustomConfigFromSnapshot(upstream);
-          return JSON.stringify([
-            joinBaseAndPath(config.baseUrl, pathOverrideFor(config, '/responses')),
-            config.apiKey,
-          ]);
-        },
+        ...customOpenAIResponsesSessionPolicy,
       }),
       buildCustomHttpRequest('openaiResponses', ({ model, payload, headers, action }, config) => {
         const isCompact = action === 'compact';
@@ -225,7 +232,7 @@ export const customPipelines = {
         // and rejects generate fields at its top level. The envelope counts the
         // system instruction, tools, and config too, and requires the model name.
         // https://ai.google.dev/api/tokens#method:-models.counttokens
-        const request: GeminiCountTokensPayload = {
+        const request: GeminiCountTokensPayload<TextValue> = {
           generateContentRequest: { ...payload, model: `models/${model.upstreamModelId}` },
         };
         return {

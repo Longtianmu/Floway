@@ -102,11 +102,13 @@ export {
 } from './pipeline/stages/decode-protocol-response.ts';
 export type { DecodeOpenAIResponsesCompactFn } from './pipeline/stages/decode-protocol-response.ts';
 
-export { deriveUpstreamResponsesPrefixHashKey } from './pipeline/lib/openai-responses-session.ts';
 export {
-  createUnspillOpenAIResponsesPayloadStage,
-  createUnspillOpenAIResponsesPayloadWhenStage,
-} from './pipeline/stages/unspill-lazy-payload.ts';
+  classifyOpenAIResponsesPreviousResponseMismatch,
+  computeUpstreamResponsesExpiresAt,
+  computeUpstreamResponsesSessionKey,
+  deriveUpstreamResponsesPrefixHashKey,
+} from './pipeline/lib/openai-responses-session.ts';
+export { createUnspillPayloadStage } from './pipeline/stages/unspill-lazy-payload.ts';
 export { createManageOpenAIResponsesSessionStage } from './pipeline/stages/manage-openai-responses-session.ts';
 
 export { PROTOCOL_OPS } from './pipeline/ops.ts';
@@ -125,6 +127,7 @@ export type {
 } from './pipeline/ops.ts';
 
 export {
+  OPERATION_OPENAI_RESPONSES_RESPONSE,
   OPERATION_RESPONSE,
   protocolOpSpaces,
   UPSTREAM_ANTHROPIC_REQUEST,
@@ -138,10 +141,14 @@ export type {
   UpstreamHttpService,
   UpstreamPipeline,
   UpstreamPipelineMap,
+  UpstreamPipelineRequest,
   UpstreamServices,
 } from './pipeline/space.ts';
 
 export type {
+  OpenAIResponsesSessionPolicy,
+  OpenAIResponsesUpstreamLinkTarget,
+  OpenAIResponsesUpstreamSessionMode,
   UpstreamResponsesSessionMatch,
   UpstreamResponsesSessionRecord,
   UpstreamResponsesSessionStore,
