@@ -1,0 +1,150 @@
+import type { UpstreamMetricsRepo } from './types.ts';
+import type { UpstreamMetricRecord } from '@floway-dev/gateway-contracts';
+import type { SqlDatabase } from '@floway-dev/platform';
+import { normalizeUpstreamMetricIdentity, type UpstreamMetricIdentity, type UpstreamMetricLabels, type UpstreamMetricResetThreshold } from '@floway-dev/upstream';
+
+export const UPSTREAM_METRICS_INTERVAL_MS = 60_000;
+const columns = 'upstream_id AS upstreamId, metric_name AS name, metric_labels AS labelsJson, timestamp, value';
+type SqlUpstreamMetricRecord = Omit<UpstreamMetricRecord, 'labels'> & { labelsJson: string };
+
+const encodeIdentity = ({ name, labels }: UpstreamMetricIdentity) => {
+  const normalized = normalizeUpstreamMetricIdentity(name, labels);
+  return { name: normalized.name, labelsJson: JSON.stringify(normalized.labels) };
+};
+
+const decodeRecords = (records: SqlUpstreamMetricRecord[]): UpstreamMetricRecord[] => records.map(({ labelsJson, ...record }) => ({
+  ...record,
+  ...normalizeUpstreamMetricIdentity(record.name, JSON.parse(labelsJson) as UpstreamMetricLabels),
+}));
+
+export class SqlUpstreamMetricsRepo implements UpstreamMetricsRepo {
+  constructor(private db: SqlDatabase) {}
+
+  async record(record: UpstreamMetricRecord): Promise<void> {
+    const identity = encodeIdentity(record);
+    // Every observation is a gauge sample, unchanged values included: a sample
+    // records that the value was observed, which a change log cannot express.
+    // Each bucket keeps its latest sample, so a delayed observation can still
+    // fill an older minute without replacing a newer sample from that minute.
+    await this.db.prepare(`
+      INSERT INTO upstream_metrics (upstream_id, metric_name, metric_labels, bucket, timestamp, value)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (upstream_id, metric_name, metric_labels, bucket) DO UPDATE SET
+        timestamp = excluded.timestamp, value = excluded.value
+      WHERE excluded.timestamp >= upstream_metrics.timestamp
+    `).bind(record.upstreamId, identity.name, identity.labelsJson, Math.floor(record.timestamp / UPSTREAM_METRICS_INTERVAL_MS), record.timestamp, record.value).run();
+  }
+
+  async listAll(): Promise<UpstreamMetricRecord[]> {
+    const { results } = await this.db.prepare(`SELECT ${columns} FROM upstream_metrics ORDER BY timestamp, upstreamId, name, labelsJson`).all<SqlUpstreamMetricRecord>();
+    return decodeRecords(results);
+  }
+
+  async set(record: UpstreamMetricRecord): Promise<void> {
+    const identity = encodeIdentity(record);
+    await this.db.prepare(`
+      INSERT INTO upstream_metrics (upstream_id, metric_name, metric_labels, bucket, timestamp, value)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (upstream_id, metric_name, metric_labels, bucket) DO UPDATE SET
+        timestamp = excluded.timestamp, value = excluded.value
+    `).bind(record.upstreamId, identity.name, identity.labelsJson, Math.floor(record.timestamp / UPSTREAM_METRICS_INTERVAL_MS), record.timestamp, record.value).run();
+  }
+
+  async deleteAll(): Promise<void> {
+    await this.db.prepare('DELETE FROM upstream_metrics').run();
+  }
+
+  async query(upstreamId: string, start: number, end: number, step: number): Promise<UpstreamMetricRecord[]> {
+    const { results } = await this.db.prepare(`
+      SELECT upstreamId, name, labelsJson, timestamp, value FROM (
+        SELECT ${columns}, ROW_NUMBER() OVER (
+          PARTITION BY metric_name, metric_labels, CAST((timestamp - ?) / ? AS INTEGER) ORDER BY timestamp DESC
+        ) AS recency
+        FROM upstream_metrics
+        WHERE timestamp >= ? AND timestamp < ? AND upstream_id = ?
+      )
+      WHERE recency = 1
+      ORDER BY timestamp, upstreamId, name, labelsJson
+    `).bind(start, step, start, end, upstreamId).all<SqlUpstreamMetricRecord>();
+    return decodeRecords(results);
+  }
+
+  async listIdentities(upstreamId: string, before?: number): Promise<UpstreamMetricIdentity[]> {
+    const { results } = await this.db.prepare(`
+      SELECT DISTINCT metric_name AS name, metric_labels AS labelsJson
+      FROM upstream_metrics
+      WHERE upstream_id = ? ${before === undefined ? '' : 'AND timestamp < ?'}
+      ORDER BY metric_name, metric_labels
+    `).bind(upstreamId, ...(before === undefined ? [] : [before])).all<{ name: string; labelsJson: string }>();
+    return results.map(({ name, labelsJson }) => normalizeUpstreamMetricIdentity(name, JSON.parse(labelsJson)));
+  }
+
+  async latestSample(upstreamId: string, identity: UpstreamMetricIdentity, start: number, end: number) {
+    const { name, labelsJson } = encodeIdentity(identity);
+    return await this.db.prepare(`
+      SELECT timestamp, value FROM upstream_metrics
+      WHERE upstream_id = ? AND metric_name = ? AND metric_labels = ? AND timestamp >= ? AND timestamp < ?
+      ORDER BY timestamp DESC LIMIT 1
+    `).bind(upstreamId, name, labelsJson, start, end).first<Pick<UpstreamMetricRecord, 'timestamp' | 'value'>>();
+  }
+
+  async queryResetStarts(upstreamId: string, identity: UpstreamMetricIdentity, threshold: UpstreamMetricResetThreshold, before: number): Promise<number[]> {
+    return await this.resetStarts(upstreamId, identity, threshold, { before });
+  }
+
+  async latestReset(upstreamId: string, identity: UpstreamMetricIdentity, threshold: UpstreamMetricResetThreshold, after: number, through: number): Promise<number | null> {
+    const [latest] = await this.resetStarts(upstreamId, identity, threshold, { after, through });
+    return latest ?? null;
+  }
+
+  private async resetStarts(
+    upstreamId: string,
+    identity: UpstreamMetricIdentity,
+    threshold: UpstreamMetricResetThreshold,
+    window: { before: number } | { after: number; through: number },
+  ): Promise<number[]> {
+    const metric = encodeIdentity(identity);
+    const series = [upstreamId, metric.name, metric.labelsJson];
+    const full = threshold.full;
+    const allowance = typeof full === 'number' ? null : encodeIdentity(full);
+    // An absolute balance is meaningful only against the allowance observed at
+    // the same instant. A reduction of the allowance alone is not a refill.
+    const fullValue = allowance === null ? '?' : `(SELECT value FROM upstream_metrics
+      WHERE upstream_id = ? AND metric_name = ? AND metric_labels = ?
+        AND bucket = sample.bucket AND timestamp = sample.timestamp AND value > 0)`;
+    const recent = 'after' in window;
+    // A bounded lookup keeps the preceding observation as a baseline for its
+    // first transition without scanning older usage history on the data plane.
+    const samples = recent ? `prior AS (
+        SELECT timestamp, bucket, value FROM upstream_metrics
+        WHERE upstream_id = ? AND metric_name = ? AND metric_labels = ? AND timestamp <= ?
+        ORDER BY timestamp DESC LIMIT 1
+      ), samples AS (
+        SELECT * FROM prior
+        UNION ALL
+        SELECT timestamp, bucket, value FROM upstream_metrics
+        WHERE upstream_id = ? AND metric_name = ? AND metric_labels = ? AND timestamp > ? AND timestamp <= ?
+      )` : `samples AS (
+        SELECT timestamp, bucket, value FROM upstream_metrics
+        WHERE upstream_id = ? AND metric_name = ? AND metric_labels = ? AND timestamp < ?
+      )`;
+    const samplesParams = recent ? [...series, window.after, ...series, window.after, window.through] : [...series, window.before];
+    const { results } = await this.db.prepare(`
+      WITH ${samples}, observations AS (
+        SELECT timestamp, value, ${fullValue} AS full_value FROM samples sample
+      ), transitions AS (
+        SELECT timestamp, value, full_value, LAG(value) OVER cycle AS previous_value,
+          LAG(full_value) OVER cycle AS previous_full
+        FROM observations WINDOW cycle AS (ORDER BY timestamp)
+      )
+      SELECT timestamp FROM transitions
+      WHERE value = full_value AND previous_value ${threshold.direction === 'used' ? '>' : '<'} previous_full
+        ${allowance === null ? '' : 'AND value > previous_value'}
+        ${recent ? 'AND timestamp > ?' : ''}
+      ORDER BY timestamp DESC ${recent ? 'LIMIT 1' : ''}
+    `).bind(...samplesParams,
+      ...(allowance === null ? [full as number] : [upstreamId, allowance.name, allowance.labelsJson]),
+      ...(recent ? [window.after] : [])).all<{ timestamp: number }>();
+    return results.map(({ timestamp }) => timestamp);
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "name": "@floway-dev/gateway",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "import": "./src/index.ts",
+      "types": "./src/index.ts"
+    },
+    "./app-type": {
+      "types": "./src/app-type.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@floway-dev/gateway-control-plane": "workspace:*",
+    "@floway-dev/gateway-data-plane": "workspace:*",
+    "@floway-dev/gateway-runtime": "workspace:*",
+    "@floway-dev/upstream": "workspace:*",
+    "@floway-dev/upstream-azure-control-plane": "workspace:*",
+    "@floway-dev/upstream-chatgpt-control-plane": "workspace:*",
+    "@floway-dev/upstream-claude-code-control-plane": "workspace:*",
+    "@floway-dev/upstream-control-plane": "workspace:*",
+    "@floway-dev/upstream-copilot-control-plane": "workspace:*",
+    "@floway-dev/upstream-custom-control-plane": "workspace:*",
+    "@floway-dev/upstream-kimi-code-control-plane": "workspace:*",
+    "@floway-dev/upstream-ollama-control-plane": "workspace:*",
+    "@floway-dev/upstream-vertex-control-plane": "workspace:*"
+  },
+  "devDependencies": {
+    "@floway-dev/gateway-catalog": "workspace:*",
+    "@floway-dev/gateway-repo": "workspace:*",
+    "@floway-dev/platform": "workspace:*",
+    "@floway-dev/test-utils": "workspace:*",
+    "@floway-dev/upstream-chatgpt": "workspace:*"
+  }
+}

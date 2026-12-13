@@ -1,0 +1,104 @@
+import { geminiGenerateContentCountTokensPipeline } from './count-tokens/index.ts';
+import {
+  projectGeminiGenerateContentAffinityIngress,
+  unwrapGeminiGenerateContentAffinity,
+} from './lib/affinity.ts';
+import {
+  geminiGenerateContentRpcErrorPayload,
+  operationErrorToGeminiGenerateContentErrorEvent,
+  renderGeminiGenerateContentHostError,
+  geminiGenerateContentMissingModelError,
+  geminiGenerateContentRoutingUnavailableError,
+  geminiGenerateContentUnsupportedModelError,
+} from './lib/errors.ts';
+import { geminiGenerateContentGenerateTargetPicker } from './lib/shape.ts';
+import { adaptGeminiGenerateContentTranslatedStage } from './stages/adapt-translated.ts';
+import { collectGeminiGenerateContentStreamStage } from './stages/collect-stream.ts';
+import { encodeGeminiGenerateContentResponseStage } from './stages/encode-protocol-response.ts';
+import { parseGeminiGenerateContentHttpStage } from './stages/parse-http.ts';
+import { routeGeminiGenerateContentActionStage } from './stages/route-action.ts';
+import { routeGeminiGenerateContentTargetStage } from './stages/route-target.ts';
+import { stampGeminiGenerateContentAffinityEgressStage } from './stages/stamp-affinity-egress.ts';
+import { geminiGenerateContentTarget } from './target.ts';
+import {
+  createInboundEarlyStreamStage,
+  createResolveCandidatesStage,
+  defineHttpRoute,
+  encodeHttpStage,
+  gatewaySpace,
+  INBOUND_HTTP_REQUEST,
+  INBOUND_HTTP_RESPONSE,
+  createRunFailoverStage,
+} from '../../common/index.ts';
+import { anthropicMessagesTarget } from '../anthropic-messages/target.ts';
+import {
+  affinityCodecFor,
+  applyChatTranslationDumpStage,
+  chatTranslationSpace,
+  createProjectAffinityIngressStage,
+  createUnwrapAffinityStage,
+} from '../common/index.ts';
+import { openaiChatCompletionsTarget } from '../openai-chat-completions/target.ts';
+import { openaiResponsesTarget } from '../openai-responses/target.ts';
+import { compose, required } from '@floway-dev/pipeline';
+import { protocolOpSpaces } from '@floway-dev/upstream';
+
+const geminiGenerateContentGeneratePipeline = compose({
+  name: 'gateway:gemini-generate-content',
+  spaces: [gatewaySpace, protocolOpSpaces.geminiGenerateContent, chatTranslationSpace],
+  request: {
+    'inbound.http.headers': required,
+    'inbound.http.body': required,
+    modelId: required,
+    stream: required,
+  },
+  response: INBOUND_HTTP_RESPONSE,
+  stages: [
+    parseGeminiGenerateContentHttpStage,
+    encodeHttpStage,
+    encodeGeminiGenerateContentResponseStage,
+    createInboundEarlyStreamStage('geminiGenerateContent', {
+      toErrorEvent: operationErrorToGeminiGenerateContentErrorEvent,
+    }),
+    collectGeminiGenerateContentStreamStage,
+    createResolveCandidatesStage({
+      kind: 'chat',
+      supports: candidate => geminiGenerateContentGenerateTargetPicker.canServe(candidate.model.endpoints),
+      missingModelError: geminiGenerateContentMissingModelError,
+      unsupportedModelError: geminiGenerateContentUnsupportedModelError('generate'),
+    }),
+    createUnwrapAffinityStage('geminiGenerateContent', {
+      unwrap: (payload, scope) => unwrapGeminiGenerateContentAffinity(payload, affinityCodecFor(scope.services)),
+      routingUnavailableError: geminiGenerateContentRoutingUnavailableError,
+    }),
+    applyChatTranslationDumpStage,
+    createRunFailoverStage(message => geminiGenerateContentRpcErrorPayload(429, message)),
+    createProjectAffinityIngressStage('geminiGenerateContent', {
+      project: projectGeminiGenerateContentAffinityIngress,
+    }),
+    stampGeminiGenerateContentAffinityEgressStage,
+    adaptGeminiGenerateContentTranslatedStage,
+    routeGeminiGenerateContentTargetStage.to({
+      self: geminiGenerateContentTarget,
+      openaiChatCompletions: openaiChatCompletionsTarget,
+      anthropicMessages: anthropicMessagesTarget,
+      openaiResponses: openaiResponsesTarget,
+    }),
+  ],
+});
+
+export const geminiGenerateContentRoute = defineHttpRoute(
+  compose({
+    name: 'gateway:gemini-generate-content:action',
+    spaces: [gatewaySpace],
+    request: INBOUND_HTTP_REQUEST,
+    response: INBOUND_HTTP_RESPONSE,
+    stages: [
+      routeGeminiGenerateContentActionStage.to({
+        generate: geminiGenerateContentGeneratePipeline,
+        countTokens: geminiGenerateContentCountTokensPipeline,
+      }),
+    ],
+  }),
+  renderGeminiGenerateContentHostError,
+);

@@ -7,7 +7,7 @@ Use the reviewed command-file procedure for each remote change. Resolve each pla
 Install with `pnpm install --frozen-lockfile`, verify `pnpm jiti scripts/require-wrangler-config.ts`, and run `pnpm run build:web`. Verify the source matches the intended Git revision and pre-upload both versions from that checkout.
 
 ```bash
-pnpm wrangler versions upload apps/platform-cloudflare/maintenance.ts --minify --tag floway-d1-maintenance --message "Temporary maintenance (HTTP 503) for <GIT_REVISION>" && \
+pnpm wrangler versions upload platforms/cloudflare/maintenance.ts --minify --tag floway-d1-maintenance --message "Temporary maintenance (HTTP 503) for <GIT_REVISION>" && \
 pnpm wrangler versions upload --minify --message <GIT_REVISION>
 ```
 

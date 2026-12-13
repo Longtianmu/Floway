@@ -4,8 +4,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { expect, test } from 'vitest';
 
 import { guardCloudflareRelease } from '../src/cloudflare-release-guard.ts';
-import { deploymentSchemaQuery } from '@floway-dev/gateway/deployment-schema';
-import { migrationsDir } from '@floway-dev/gateway/migrations-dir';
+import { deploymentSchemaQuery } from '@floway-dev/gateway-repo/deployment-schema';
+import { migrationsDir } from '@floway-dev/gateway-repo/migrations-dir';
 
 const files = ['0102_upstream_models_table.sql', '0103_rename_upstream_kind.sql'];
 const id = 'acd70845-a1f8-4279-bbba-6526011184bd';

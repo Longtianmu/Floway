@@ -1,4 +1,4 @@
-import { deploymentSchemaQuery } from '@floway-dev/gateway/deployment-schema';
+import { deploymentSchemaQuery } from '@floway-dev/gateway-repo/deployment-schema';
 
 const maintenanceTag = 'floway-d1-maintenance';
 

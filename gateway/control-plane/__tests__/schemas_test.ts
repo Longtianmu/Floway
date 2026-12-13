@@ -1,0 +1,99 @@
+import { describe, expect, test } from 'vitest';
+
+import { createUpstreamBody } from './test-utils/app.ts';
+import { createAliasBody } from '../src/schemas.ts';
+
+const baseLocalManual = {
+  kind: 'azure' as const,
+  name: 'local-manual',
+  hue: 210,
+  config: {
+    baseUrl: 'https://a.example.com',
+    apiKey: 'k',
+  },
+  manual_models: [{
+    upstreamModelId: 'm',
+    kind: 'chat' as const,
+    endpoints: { openaiChatCompletions: {} },
+  }],
+};
+
+describe('upstreamModelSchema chat', () => {
+  test('rejects chat on non-chat kind', () => {
+    const body = structuredClone(baseLocalManual);
+    const model = body.manual_models[0] as Record<string, unknown>;
+    model.kind = 'embedding';
+    model.endpoints = { openaiEmbeddings: {} };
+    model.chat = { modalities: { input: ['text'], output: ['text'] } };
+    expect(createUpstreamBody.safeParse(body).success).toBe(false);
+  });
+
+  test('accepts output modalities without text', () => {
+    const body = structuredClone(baseLocalManual);
+    (body.manual_models[0] as Record<string, unknown>).chat = {
+      modalities: { input: ['text'], output: ['image'] },
+    };
+    expect(createUpstreamBody.safeParse(body).success).toBe(true);
+  });
+
+  test.each([[['audio'], true], [[], false]] as const)('validates %j inputs identically for manual models and alias announcements', (input, expected) => {
+    const chat = { modalities: { input, output: ['text'] } };
+    const body = structuredClone(baseLocalManual);
+    Object.assign(body.manual_models[0], { chat });
+    expect(createUpstreamBody.safeParse(body).success).toBe(expected);
+    expect(createAliasBody.safeParse({
+      name: 'a',
+      kind: 'chat',
+      selection: 'first-available',
+      display_name: null,
+      visible_in_models_list: true,
+      targets: [{ target_model_id: 'm', rules: {} }],
+      announced_metadata: { chat },
+    }).success).toBe(expected);
+  });
+});
+
+test('upstream creation leaves omitted upstream and model flag overrides absent', () => {
+  expect(createUpstreamBody.parse(baseLocalManual)).toStrictEqual(baseLocalManual);
+});
+
+describe('upstreamModelSchema rerank', () => {
+  const hybridRerank = () => ({
+    kind: 'custom' as const,
+    name: 'rerank',
+    hue: 210,
+    config: {
+      baseUrl: 'https://rerank.example.com',
+      apiKey: 'key',
+      endpoints: {},
+    },
+    manual_models: [{
+      upstreamModelId: 'reranker',
+      kind: 'rerank' as const,
+      endpoints: { rerank: {} },
+      rerankTarget: { protocol: 'cohere-v2' as const },
+    }],
+  });
+
+  test('derives rerank from its sole endpoint before validating the target', () => {
+    const body = hybridRerank();
+    delete (body.manual_models[0] as Partial<typeof body.manual_models[0]>).kind;
+    expect(createUpstreamBody.safeParse(body).success).toBe(true);
+  });
+});
+
+test('createUpstreamBody rejects unregistered kinds and missing required registration config fields', () => {
+  const valid = {
+    kind: 'custom' as const,
+    name: 'Anonymous',
+    hue: 210,
+    config: {
+      baseUrl: 'https://anonymous.example.com',
+      apiKey: '',
+      endpoints: {},
+    },
+  };
+  expect(createUpstreamBody.safeParse(valid).success).toBe(true);
+  expect(createUpstreamBody.safeParse({ ...valid, config: { apiKey: '' } }).success).toBe(false);
+  expect(createUpstreamBody.safeParse({ ...valid, kind: 'unregistered' }).success).toBe(false);
+});

@@ -1,0 +1,72 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import UnoCSS from '@unocss/postcss';
+import postcss from 'postcss';
+import { describe, expect, it } from 'vitest';
+
+import { criticalCss } from '../src/critical.css';
+import { winuiCss } from '../src/winui.css';
+
+// A stylesheet module that reaches neither aggregator paints nothing, and
+// nothing else in the app would notice: the modules are strings, so a missing
+// entry in a barrel is neither a type error nor a runtime one. The glob matches
+// the tree rather than a list of names, so adding a stylesheet and forgetting
+// the barrel fails here. `critical.css.ts` and `winui.css.ts` are themselves
+// aggregators, so they are the modules excluded.
+const stylesheetModules = import.meta.glob<Record<string, unknown>>(
+  [
+    '../src/**/*.css.ts',
+    '../../winui/src/**/*.css.ts',
+    '../../ui/src/**/*.css.ts',
+    '../../ui-text-editor/src/**/*.css.ts',
+    '!../src/critical.css.ts',
+    '!../src/winui.css.ts',
+  ],
+  { eager: true },
+);
+
+const layers = [criticalCss, winuiCss];
+const webAppDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+describe('the stylesheet layers', () => {
+  it('carry every rule the source tree declares', () => {
+    expect(Object.keys(stylesheetModules).length).toBeGreaterThan(0);
+
+    for (const [path, exports] of Object.entries(stylesheetModules)) {
+      const stylesheets = Object.entries(exports).filter(([key]) => key.endsWith('Css'));
+      expect(stylesheets.length, `${path} exports no stylesheet`).toBe(1);
+
+      // A module that builds its rules from arguments is reached through its
+      // caller, and the caller's own export is what gets checked here.
+      for (const [key, css] of stylesheets) {
+        if (typeof css !== 'string') continue;
+        expect(layers.some(layer => layer.includes(css)), `${path} ${key}`).toBe(true);
+      }
+    }
+  });
+
+  it('emit UnoCSS utilities from web/app and sibling web packages while excluding .css.ts prose', async () => {
+    const globalCssPath = resolve(webAppDir, 'src/global.css');
+    const globalCss = readFileSync(globalCssPath, 'utf8');
+    const result = await postcss([UnoCSS({ cwd: webAppDir })]).process(globalCss, { from: globalCssPath });
+
+    // `dashboard-page` is referenced only under `web/app/src`; sibling classes
+    // verify `web/charts` and `web/ui-text-editor` are scanned in the same pass.
+    const dependencyFiles = result.messages
+      .filter((m): m is typeof m & { file: string } => m.type === 'dependency' && typeof m.file === 'string')
+      .map(m => m.file);
+    expect(dependencyFiles.some(file => file.includes('/web/app/src/'))).toBe(true);
+    expect(dependencyFiles.some(file => file.includes('/web/ui/src/'))).toBe(true);
+    expect(dependencyFiles.some(file => file.includes('/web/charts/src/'))).toBe(true);
+    expect(dependencyFiles.some(file => file.includes('/web/ui-text-editor/src/'))).toBe(true);
+    expect(dependencyFiles.some(file => file.endsWith('.css.ts'))).toBe(false);
+
+    expect(result.css).toContain('.dashboard-page{');
+    expect(result.css).toContain('.mx-\\[4px\\]{');
+    expect(result.css).toContain('.w-\\[min\\(320px\\,calc\\(100vw-32px\\)\\)\\]{');
+    // Comment prose from `.css.ts` modules must stay excluded.
+    expect(result.css).not.toContain('shrink-to-fit');
+  });
+});
