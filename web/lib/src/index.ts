@@ -1,4 +1,13 @@
 export {
+  abortOptions,
+  callApi,
+  callApiNoContent,
+  FlowayMaintenanceError,
+  type ApiCallResult,
+  type ApiResult,
+  type GlobalError,
+} from './api-call';
+export {
   decodeWebBase64,
   decodeWebBase64BinaryString,
   encodeBase64BinaryString,

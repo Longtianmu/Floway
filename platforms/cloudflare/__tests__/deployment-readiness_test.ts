@@ -25,7 +25,7 @@ test('deployment readiness checks the bound D1 schema before and after the model
     const db = platform.env.DB;
     const env: CloudflareEnv = {
       DB: db,
-      FILES: { put: vi.fn(), get: vi.fn(), delete: vi.fn() },
+      FILES: { put: vi.fn(), get: vi.fn(), delete: vi.fn(), createMultipartUpload: vi.fn() },
       KV: { getWithMetadata: vi.fn(), put: vi.fn() },
       IMAGES: { input: vi.fn() },
       EXECUTION_DO: { idFromName: vi.fn(), get: vi.fn() },

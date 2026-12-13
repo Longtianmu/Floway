@@ -22,6 +22,7 @@ import { parseModels, serializeModels } from './models-yaml';
 import { UpstreamOptionsEditor } from './options';
 import type { UpstreamRecord } from '../../api/types';
 import { useTranslation } from '../../i18n/translation';
+import { upstreamWebRegistry } from '../../upstreams';
 import { MODEL_ERROR_EDITOR_LENGTH, modelErrorExcerpt } from '../upstreams/model-error';
 import type { UpstreamModelConfig } from '@floway-dev/upstream-shared';
 import { useLocale } from '@floway-dev/web-i18n';
@@ -322,8 +323,8 @@ function ModelsWorkspace({ detailSection, discovered, editableModels, modelSelec
   const copyLabel = useCopyLabel();
   const listLayout = useMediaQuery(MODEL_LIST_QUERY);
   const narrowItem = useNarrowListItemClass();
-  const autoFetchEnabled = record.kind !== 'custom'
-    || (config as Extract<UpstreamRecord, { kind: 'custom' }>['config']).modelsFetch.enabled;
+  const autoFetchCheck = upstreamWebRegistry.get(record.kind).autoFetchEnabled;
+  const autoFetchEnabled = autoFetchCheck === undefined ? true : autoFetchCheck(config);
   const canFetch = canFetchModelCatalog(record, config);
   const rows = useMemo<ModelRow[]>(() => {
     const visibleDiscovered = autoFetchEnabled ? discovered : [];
@@ -486,10 +487,10 @@ function ModelsWorkspace({ detailSection, discovered, editableModels, modelSelec
         </div>
         {modelsError.upstreamResponse !== null && <ScrollArea
           axes="vertical"
-          className="flex flex-col max-h-48 min-w-0 rounded-[var(--winui-control-corner-radius)] border border-solid border-fui-stroke1 bg-fui-bg2"
+          className="flex flex-col max-h-48 min-w-0 rounded-[var(--winui-control-corner-radius)] border border-solid border-fui-stroke1 bg-fui-bg2 text-fui-base200 leading-[var(--lineHeightBase200)]"
           viewportClassName="flex-auto min-h-0"
         >
-          <pre className="m-0 whitespace-pre-wrap break-all p-3 font-mono text-xs">
+          <pre className="m-0 whitespace-pre-wrap break-all p-3">
             {`HTTP ${modelsError.upstreamResponse.status}\n${modelsError.upstreamResponse.headers.map(([name, value]) => `${name}: ${value}`).join('\n')}\n\n${modelErrorExcerpt(modelsError.upstreamResponse.body, MODEL_ERROR_EDITOR_LENGTH)}`}
           </pre>
         </ScrollArea>}

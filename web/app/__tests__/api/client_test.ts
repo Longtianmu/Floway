@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { callApi, FlowayMaintenanceError } from '../../src/api/client';
+import { callApi, callApiNoContent, FlowayMaintenanceError } from '../../src/api/client';
 
 const respond = (response: Response) => () => Promise.resolve(response);
 
@@ -12,6 +12,14 @@ describe('callApi', () => {
 
   it('recognizes the maintenance response and the gateway retry interval', async () => {
     const result = await callApi(respond(new Response('Maintenance', {
+      status: 503, headers: { 'x-floway-maintenance': '1', 'retry-after': '30' },
+    })));
+    expect(result.error).toBeInstanceOf(FlowayMaintenanceError);
+    expect(result.error).toMatchObject({ status: 503, retryAfterMs: 30_000 });
+  });
+
+  it('preserves the maintenance marker for calls that expect no response body', async () => {
+    const result = await callApiNoContent(respond(new Response(null, {
       status: 503, headers: { 'x-floway-maintenance': '1', 'retry-after': '30' },
     })));
     expect(result.error).toBeInstanceOf(FlowayMaintenanceError);
