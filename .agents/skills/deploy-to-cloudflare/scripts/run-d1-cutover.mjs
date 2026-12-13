@@ -6,6 +6,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { parse } from 'jsonc-parser';
 
+import { bookmarkWindowMs } from './stable-bookmark.mjs';
+
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const root = resolve(scriptDirectory, '../../../..');
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
@@ -160,7 +162,7 @@ export async function runCutover({ record, directory, config, files, run, note, 
     if (maintenance.version !== maintenanceVersion || maintenance.message !== maintenanceMessage) throw new Error('Expected the pinned maintenance deployment');
     note('maintenance-active', { deployment: maintenance.id });
     await check('maintenance');
-    await run([process.execPath, join(scriptDirectory, 'capture-bookmark.mjs'), databaseName, bookmarkFile], { timeout: 75_000 });
+    await run([process.execPath, join(scriptDirectory, 'capture-bookmark.mjs'), databaseName, bookmarkFile], { timeout: bookmarkWindowMs + 15_000 });
     bookmark = JSON.parse(readFileSync(bookmarkFile, 'utf8')).bookmark;
     if (typeof bookmark !== 'string' || !bookmark || /\s/.test(bookmark)) throw new Error('Invalid pre-migration bookmark');
     await requireActive(maintenance);

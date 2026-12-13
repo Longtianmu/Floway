@@ -1,38 +1,21 @@
 import { execFileSync } from 'node:child_process';
 import { link, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
+
+import { waitForStableBookmark } from './stable-bookmark.mjs';
 
 const [database, destination, ...extra] = process.argv.slice(2);
 if (!database || database.startsWith('-') || !destination || extra.length > 0) {
   throw new Error('Usage: node capture-bookmark.mjs <DB_NAME> <BOOKMARK_JSON_PATH>');
 }
 
-const interval = 6000;
-const deadline = performance.now() + 60_000;
-let previous;
-let stable;
-let samples = 0;
-while (performance.now() < deadline) {
+const stable = await waitForStableBookmark(timeout => {
   const output = execFileSync('pnpm', ['wrangler', 'd1', 'time-travel', 'info', database, '--json'], {
     encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
-    timeout: Math.max(1, Math.ceil(deadline - performance.now())), killSignal: 'SIGKILL',
+    timeout, killSignal: 'SIGKILL',
   });
-  const bookmark = JSON.parse(output)?.bookmark;
-  if (typeof bookmark !== 'string' || !bookmark || /\s/.test(bookmark)) {
-    throw new Error('Wrangler returned an invalid D1 Time Travel bookmark');
-  }
-  samples++;
-  if (bookmark === previous) {
-    stable = bookmark;
-    break;
-  }
-  if (previous !== undefined) console.error(`D1 bookmark changed at sample ${samples}`);
-  previous = bookmark;
-  if (performance.now() + interval >= deadline) break;
-  await delay(interval);
-}
-if (stable === undefined) throw new Error(`No stable D1 bookmark after ${samples} samples within the 60-second window`);
+  return JSON.parse(output)?.bookmark;
+});
 
 const directory = dirname(destination);
 await mkdir(directory, { recursive: true, mode: 0o700 });

@@ -5,6 +5,7 @@ import { basename, join } from 'node:path';
 import { test } from 'node:test';
 
 import { runCutover } from '../scripts/run-d1-cutover.mjs';
+import { bookmarkWindowMs, waitForStableBookmark } from '../scripts/stable-bookmark.mjs';
 
 const id = n => `00000000-0000-4000-a000-${String(n).padStart(12, '0')}`;
 const previous = id(1);
@@ -33,6 +34,7 @@ function scenario(t, fault = '') {
     if (args[0] === process.execPath) {
       const script = basename(args[1]);
       if (script === 'capture-bookmark.mjs') {
+        assert.ok(options.timeout > bookmarkWindowMs);
         if (fault === 'bookmark') throw new Error('Cannot capture bookmark');
         writeFileSync(args[3], '{"bookmark":"original-bookmark"}');
       } else if (script === 'check-worker.mjs') {
@@ -119,6 +121,28 @@ test('holds maintenance through migrations and verifies the activated applicatio
   assert.deepEqual(s.mutations, [maintenance, 'migrate', app, 'triggers']);
   assert.equal(s.stages.at(-1), 'complete');
 });
+test('waits through late settlements until two consecutive D1 bookmarks agree', async () => {
+  let elapsed = 0;
+  const reads = [];
+  const stable = await waitForStableBookmark(timeout => {
+    reads.push(elapsed);
+    assert.equal(timeout, bookmarkWindowMs - elapsed);
+    elapsed += 19_000;
+    return elapsed < 70_000 ? String(elapsed) : 'settled';
+  }, () => elapsed, async ms => { elapsed += ms; });
+  assert.equal(stable, 'settled');
+  assert.deepEqual(reads, [0, 25_000, 50_000, 75_000, 100_000]);
+});
+
+test('refuses a continuously changing D1 bookmark when the drain window expires', async () => {
+  let elapsed = 0;
+  await assert.rejects(waitForStableBookmark(timeout => {
+    elapsed += Math.min(45_000, timeout);
+    return String(elapsed);
+  }, () => elapsed, async ms => { elapsed += ms; }), /No stable D1 bookmark/);
+  assert.equal(elapsed, 180_000);
+});
+
 test('failure before database changes returns traffic to the prior worker', async t => {
   const s = scenario(t, 'bookmark');
   await assert.rejects(s.execute(), /Cannot capture bookmark/);
