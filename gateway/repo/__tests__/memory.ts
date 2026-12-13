@@ -11,14 +11,14 @@ import {
   cloneStoredOpenAIResponsesSnapshot,
   compareOpenAIResponsesItemsByFreshness,
   scopedOpenAIResponsesKey,
-} from '../src/openai-responses-clone.ts';
-import { quantizeOpenAIResponsesRefreshedAt, OPENAI_RESPONSES_REFRESH_GRANULARITY_MS, openaiResponsesStateCutoff } from '../src/openai-responses-retention.ts';
-import { bucketForTtftMs, bucketForTpotUs } from '../src/performance-histogram.ts';
+} from '../src/openai-responses/clone.ts';
+import { quantizeOpenAIResponsesRefreshedAt, OPENAI_RESPONSES_REFRESH_GRANULARITY_MS, openaiResponsesStateCutoff } from '../src/openai-responses/retention.ts';
 import { normalizeProxyFallbackList } from '../src/proxy-fallback-list.ts';
 import { addUsageCharges, assertSettlementForUsage, quotaUsageBounds, usageChargeForTerms } from '../src/quota-usage.ts';
 import { SEED_ADMIN_USER_ID } from '../src/seed-admin.ts';
 import { generateSessionToken } from '../src/session-tokens.ts';
-import { overviewBucketId } from '../src/telemetry-bucket-sql.ts';
+import { bucketForTtftMs, bucketForTpotUs } from '../src/telemetry/performance-histogram.ts';
+import { overviewBucketId } from '../src/telemetry/telemetry-bucket-sql.ts';
 import type {
   ApiKey,
   ApiKeyRepo,
@@ -84,7 +84,7 @@ import type {
   UserPreferencesRepo,
   UsersRepo,
 } from '../src/types.ts';
-import { serializeStoredState } from '../src/upstream-json.ts';
+import { serializeStoredState } from '../src/upstreams/json.ts';
 import { sumUsageCostTerms } from '../src/usage-cost-sql.ts';
 import {
   accessScopeDepth,

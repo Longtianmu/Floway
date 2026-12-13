@@ -1,4 +1,4 @@
-import type { OverviewBucket, OverviewBucketId } from './telemetry-bucket-sql.ts';
+import type { OverviewBucket, OverviewBucketId } from './telemetry/telemetry-bucket-sql.ts';
 import type { QuotaRecord } from './user-quotas/schema.ts';
 import type { AccessPrincipal, AccessRecord, AccessRecordInput } from '@floway-dev/gateway-access-control';
 import type { AgentSetupRepository } from '@floway-dev/gateway-agent-setup';
