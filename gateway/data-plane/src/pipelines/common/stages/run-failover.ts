@@ -3,7 +3,7 @@ import parseHttpDate from 'http-dates';
 import { quotaExceededResponse } from '../../../shared/quota-response.ts';
 import type { GatewayServices } from '../space.ts';
 import type { GatewayModelCandidate } from '@floway-dev/gateway-catalog';
-import { hasQuotaCapacity } from '@floway-dev/gateway-repo';
+import { hasQuotaCapacity } from '@floway-dev/gateway-catalog';
 import {
   defineStep,
   err,
@@ -100,7 +100,7 @@ export const createRunFailoverStage = (quotaBody?: (message: string) => unknown)
           denied = true;
           continue;
         }
-        dump?.clearUpstreamAttemptError();
+        dump?.beginFailoverAttempt();
         const call = scope.next({
           ...rest,
           candidate,

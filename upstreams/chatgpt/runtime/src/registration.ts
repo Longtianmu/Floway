@@ -1,5 +1,5 @@
 import { CHATGPT_DEFAULT_OPTIONS } from './defaults.ts';
-import { chatgptCodexModelMetadata, getChatGPTModels } from './models.ts';
+import { getChatGPTModels } from './models.ts';
 import { chatgptPipelines } from './pipelines/index.ts';
 import { readChatGPTMetricResetAt } from './quota.ts';
 import { runChatGPTScheduledTask } from './usage-probe.ts';
@@ -15,5 +15,4 @@ export const chatgptUpstreamRegistration: UpstreamRegistration = {
   pipelines: chatgptPipelines,
   getModels: getChatGPTModels,
   runScheduledTask: runChatGPTScheduledTask,
-  codexModelMetadata: chatgptCodexModelMetadata,
 };

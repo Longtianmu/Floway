@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { createUpstreamStateRepoStub, type UpstreamStateRepoStub } from './upstream-state-repo.ts';
 import {
   getChatGPTQuota,
   parseChatGPTQuotaHeaders,
@@ -8,6 +7,7 @@ import {
   readChatGPTMetricResetAt,
 } from '../src/quota.ts';
 import type { ChatGPTQuotaSnapshot, ChatGPTQuotaSnapshotEntryMap, ChatGPTUpstreamState } from '../src/state.ts';
+import { createUpstreamStateRepoStub, type UpstreamStateRepoStub } from './upstream-state-repo.ts';
 import type { UpstreamRecord, UpstreamRuntimeRepo } from '@floway-dev/upstream';
 
 const accountId = 'acc_1';

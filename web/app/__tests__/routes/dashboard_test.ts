@@ -5,7 +5,7 @@ import { getSessionToken, setSessionToken } from '../../src/auth/session';
 import { clientLoader, resolveDashboardTransition, shouldRevalidate } from '../../src/routes/dashboard';
 import { requireDashboardAdmin, requireDashboardPermissions, requireDashboardUser } from '../../src/routes/guards';
 import { useAuthStore } from '../../src/stores/auth-store';
-import { defaultUserPreferences } from '@floway-dev/protocols/common';
+import { defaultUserPreferences } from '@floway-dev/gateway-contracts';
 import { stubLocalStorage } from '@floway-dev/web-lib/testing';
 
 stubLocalStorage();

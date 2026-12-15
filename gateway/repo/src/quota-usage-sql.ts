@@ -1,7 +1,7 @@
 import { addUsageCharges, quotaUsageBounds, usageChargeForTerms } from './quota-usage.ts';
 import type { QuotaUsageWindow, UsageSettlement } from './types.ts';
 import type { SqlDatabase } from '@floway-dev/platform';
-import { addDecimalStrings, multiplyDecimalStrings } from '@floway-dev/protocols/common';
+import { addDecimalStrings, multiplyDecimalStrings } from '@floway-dev/pricing';
 
 const settlementColumns = 'id, key_id AS keyId, upstream, timestamp, spent_usd AS spentUsd, unpriced';
 type SettlementRow = Omit<UsageSettlement, 'unpriced'> & { unpriced: 0 | 1 };

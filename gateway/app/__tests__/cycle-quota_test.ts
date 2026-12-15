@@ -40,7 +40,7 @@ it('estimates the requested cycle from its own priced hours, with upstream audit
     principal: { kind: 'user', id: apiKey.userId },
     scope: { kind: 'upstream', upstreamId },
     sortOrder: 0,
-    values: { 'Upstream.Audit': true },
+    values: { 'Upstream.View': true },
   });
   const request = async (path: string) => {
     const response = await requestApp(path, { headers });
@@ -81,7 +81,7 @@ it('publishes observed reset windows only for an upstream the operator may audit
     principal: { kind: 'user', id: apiKey.userId },
     scope: { kind: 'upstream', upstreamId },
     sortOrder: 0,
-    values: { 'Upstream.Audit': true },
+    values: { 'Upstream.View': true },
   });
   await expect((await requestApp(query('600000'), { headers })).json()).resolves.toEqual({ upstreamId, supported: true, metrics: [] });
   const identity = { name: 'quota.window.used_percent', labels: { limit: 'codex', window_seconds: 18_000 } };

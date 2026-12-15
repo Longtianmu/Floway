@@ -1,21 +1,22 @@
 import type { QuotaUsageWindow, UsageCharge, UsageSettlement } from './types.ts';
+import { METRICS_HOUR_MS, metricsHourKey } from '@floway-dev/gateway-contracts';
 import type { UsageRecord } from '@floway-dev/gateway-contracts';
-import { addDecimalStrings, decimalStringIsZero, multiplyDecimalStrings, parseNonNegativeDecimalString, TELEMETRY_HOUR_MS, telemetryHourKey } from '@floway-dev/protocols/common';
+import { addDecimalStrings, decimalStringIsZero, multiplyDecimalStrings, parseNonNegativeDecimalString } from '@floway-dev/pricing';
 
-const floorHour = (timestamp: number) => Math.floor(timestamp / TELEMETRY_HOUR_MS) * TELEMETRY_HOUR_MS;
-export const usageHourAt = (timestamp: number) => telemetryHourKey(floorHour(timestamp));
+const floorHour = (timestamp: number) => Math.floor(timestamp / METRICS_HOUR_MS) * METRICS_HOUR_MS;
+export const usageHourAt = (timestamp: number) => metricsHourKey(floorHour(timestamp));
 
 export const quotaUsageBounds = ({ start, through }: QuotaUsageWindow) => {
   const hourStart = floorHour(start);
   const boundary = hourStart === start ? null : {
-    hour: telemetryHourKey(hourStart),
+    hour: metricsHourKey(hourStart),
     from: hourStart,
-    end: hourStart + TELEMETRY_HOUR_MS,
+    end: hourStart + METRICS_HOUR_MS,
   };
   return {
     boundary,
-    firstFullHour: telemetryHourKey(boundary?.end ?? start),
-    endHour: telemetryHourKey(floorHour(through) + TELEMETRY_HOUR_MS),
+    firstFullHour: metricsHourKey(boundary?.end ?? start),
+    endHour: metricsHourKey(floorHour(through) + METRICS_HOUR_MS),
   };
 };
 

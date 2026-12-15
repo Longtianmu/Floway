@@ -3,7 +3,7 @@ import type {
   GatewayCoreOutput,
   GatewayServices,
 } from '../../../common/index.ts';
-import { hasQuotaCapacity } from '@floway-dev/gateway-repo';
+import { hasQuotaCapacity } from '@floway-dev/gateway-catalog';
 import {
   assertLocalWebSearchSupport,
   executeOperationToText,

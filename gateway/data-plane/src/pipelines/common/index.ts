@@ -5,6 +5,7 @@ export {
   type GatewayHttpRoute,
 } from './lib/http-route.ts';
 export {
+  abortedOperationStreamReason,
   bufferedBodyText,
   filterResponseHeaders,
   isAbortedOperationStreamError,
@@ -17,6 +18,23 @@ export {
   type HttpOperationError,
   type RenderedHttpError,
 } from './lib/errors.ts';
+export {
+  createExternalImageFetcher,
+  type ExternalImageFetcher,
+  type ExternalImageFetcherOptions,
+  type ExternalImageFetchResult,
+} from './lib/external-image-fetcher.ts';
+export {
+  editFileExt,
+  editSupportedMime,
+  IMAGE_HEADER_SNIFF_BYTES,
+  readLazyImageHeaderPrefix,
+  readVerifiedBinaryBlobBytes,
+  singleBinaryBlob,
+  sniffImageMimeFromPrefix,
+  unspillLazyImageBytes,
+  type EditMime,
+} from './lib/image-bytes.ts';
 export {
   inboundHttpResponseValue,
   jsonErrorHttpResponse,
@@ -31,10 +49,10 @@ export {
 } from './lib/keepalive.ts';
 export {
   emitUsageEntries,
-  performanceTelemetry,
+  performanceMetricsContext,
   recordScalarMetering,
   requestOnlyUsageEntry,
-  telemetryIdentity,
+  meteredIdentity,
   usageEntryFromTokenUsage,
   wrapMeteredStream,
   type MeteringUsageContext,
@@ -42,9 +60,11 @@ export {
   type StreamUsageAccumulator,
 } from './lib/metering.ts';
 export { type SseStreamHandlers } from './lib/sse-stream.ts';
+export { translateUpstreamError } from './lib/translate-error.ts';
+export { bridgeTranslatedStream } from './lib/translate-stream.ts';
 export {
   createGatewayServices,
-  responsesPrefixHashKeyFor,
+  responsesContentHasherFor,
   type ReauthenticateResult,
 } from './services.ts';
 export {
@@ -57,7 +77,7 @@ export {
   INBOUND_HTTP_RESPONSE,
   INBOUND_WS_REQUEST,
   INBOUND_WS_RESPONSE,
-  type DeferredOpenAIResponsesHistory,
+  translatedResponseEdge,
   type GatewayAuth,
   type GatewayCoreOutput,
   type GatewayRequest,
@@ -70,9 +90,11 @@ export {
   type InboundWebSocketRequest,
   type InboundWebSocketResponse,
   type InboundWebSocketResponseValue,
+  type UpstreamTranslationMeta,
   type UsageEntry,
   type WebSocketMessage,
 } from './space.ts';
+export { applyTranslationDumpStage } from './stages/apply-translation-dump.ts';
 export {
   collectOperationStreamResponse,
   createCollectStreamStage,
@@ -93,6 +115,10 @@ export {
 export { createRecordMeteringStage } from './stages/record-metering.ts';
 export { createResolveCandidatesStage } from './stages/resolve-candidates.ts';
 export { createRunFailoverStage, runFailoverStage } from './stages/run-failover.ts';
+export {
+  createStampResponseIdStage,
+  type StampResponseIdStageOptions,
+} from './stages/stamp-response-id.ts';
 export {
   createWebSocketSessionStage,
   webSocketMessageBytes,

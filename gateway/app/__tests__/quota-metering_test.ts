@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 
 import { buildCustomUpstreamRecord, requestApp, requestAppWithWarmModels, setupAppTest } from './test-utils/app.ts';
-import { type QuotaRecord, readQuotaPeriod, usageHourAt } from '@floway-dev/gateway-repo';
+import { readQuotaPeriod } from '@floway-dev/gateway-catalog';
+import { type QuotaRecord, usageHourAt } from '@floway-dev/gateway-repo';
 import { saveUpstreamForTest } from '@floway-dev/gateway-repo/testing';
 import { jsonResponse, withMockedFetch } from '@floway-dev/test-utils';
 

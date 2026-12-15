@@ -1,6 +1,6 @@
 import { abortOptions, api, callApi } from '../../api/client';
 import type { UpstreamOption } from '../../api/types';
-import { dashboardInterval, isResetRange, type DashboardRange } from '../telemetry/dashboard-time';
+import { dashboardInterval, isResetRange, type DashboardRange } from '../monitoring/dashboard-time';
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;

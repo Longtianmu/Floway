@@ -1,13 +1,14 @@
+import { METRICS_HOUR_MS, metricsHourKey } from '@floway-dev/gateway-contracts';
 import type { Repo } from '@floway-dev/gateway-repo';
-import { decimalStringIsZero, divideDecimalString, multiplyDecimalStrings, TELEMETRY_HOUR_MS, telemetryHourKey, type DecimalString } from '@floway-dev/protocols/common';
-import type { UpstreamMetricDisplay, UpstreamMetricIdentity } from '@floway-dev/upstream';
+import { decimalStringIsZero, divideDecimalString, multiplyDecimalStrings, type DecimalString } from '@floway-dev/pricing';
+import type { UpstreamMetricDisplay, UpstreamMetricIdentity } from '@floway-dev/upstream-shared';
 
 export type CycleQuota =
   | { kind: 'estimated'; usd: DecimalString }
   | { kind: 'reported'; amount: number; unit: 'usd' | 'count' | 'credits' }
   | { kind: 'unavailable'; reason: 'scope' | 'observations' | 'prices' };
 
-const floorHour = (instant: number) => Math.floor(instant / TELEMETRY_HOUR_MS) * TELEMETRY_HOUR_MS;
+const floorHour = (instant: number) => Math.floor(instant / METRICS_HOUR_MS) * METRICS_HOUR_MS;
 
 export const estimateCycleQuota = async (
   repo: Pick<Repo, 'upstreamMetrics' | 'usage'>,
@@ -38,8 +39,8 @@ export const estimateCycleQuota = async (
   const usedPercent = display.toDisplayValue(sample.value);
   if (!Number.isFinite(usedPercent) || usedPercent <= 0 || usedPercent > 100) return { kind: 'unavailable', reason: 'observations' };
 
-  const spentUsd = await repo.usage.queryUpstreamCost(upstreamId, telemetryHourKey(floorHour(start)),
-    telemetryHourKey(floorHour(sample.timestamp) + TELEMETRY_HOUR_MS));
+  const spentUsd = await repo.usage.queryUpstreamCost(upstreamId, metricsHourKey(floorHour(start)),
+    metricsHourKey(floorHour(sample.timestamp) + METRICS_HOUR_MS));
   if (spentUsd === null) return { kind: 'unavailable', reason: 'prices' };
   if (decimalStringIsZero(spentUsd)) return { kind: 'unavailable', reason: 'observations' };
   return { kind: 'estimated', usd: divideDecimalString(multiplyDecimalStrings(spentUsd, '100'), String(usedPercent)) };

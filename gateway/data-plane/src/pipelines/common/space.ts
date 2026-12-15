@@ -1,9 +1,9 @@
 import type { GatewayAuth, GatewayServices, GatewayWebSocketServices } from './services.ts';
 import type { GatewayModelCandidate } from '@floway-dev/gateway-catalog';
-import type { TelemetryModelIdentity, UsageQuantities } from '@floway-dev/gateway-contracts';
-import type { StoredOpenAIResponsesUpstreamLink } from '@floway-dev/gateway-repo';
+import type { DumpTargetApi, MeteredModelIdentity, UsageQuantities } from '@floway-dev/gateway-contracts';
 import {
   defineSpace,
+  optional,
   required,
   type HttpHeaders,
   type Result,
@@ -22,6 +22,7 @@ import type {
   OperationOk,
   OperationResponse,
   ProtocolOp,
+  ProtocolOperationResult,
   UpstreamModel,
   UpstreamSnapshot,
 } from '@floway-dev/upstream';
@@ -29,9 +30,21 @@ import type {
 export type { GatewayAuth, GatewayServices, GatewayWebSocketServices };
 
 export interface UsageEntry {
-  readonly identity: TelemetryModelIdentity;
+  readonly identity: MeteredModelIdentity;
   readonly quantities: UsageQuantities;
   readonly serviceTier?: string | null;
+}
+
+// Per-attempt response metadata emitted by cross-protocol translation branches
+// and consumed by `applyTranslationDumpStage` above `runFailoverStage` so only
+// the winning attempt stamps the request dump.
+export interface UpstreamTranslationMeta {
+  readonly targetApi: DumpTargetApi;
+  readonly errorEnvelope?: {
+    readonly status: number;
+    readonly headers: ReadonlyArray<readonly [string, string]>;
+    readonly body: Uint8Array | null;
+  };
 }
 
 // Inbound client HTTP traffic and outbound remote HTTP traffic share symmetrical
@@ -92,13 +105,6 @@ export interface InboundWebSocketResponse {
   'inbound.ws.response': InboundWebSocketResponseValue;
 }
 
-// Present when an OpenAI Responses turn's previous_response_id matched a live
-// upstream link and historical items expand on demand.
-export interface DeferredOpenAIResponsesHistory {
-  readonly previousResponseId: string;
-  readonly link: StoredOpenAIResponsesUpstreamLink;
-}
-
 export interface GatewayRequest extends InboundHttpRequest {
   stream: boolean;
   modelId: string;
@@ -106,7 +112,6 @@ export interface GatewayRequest extends InboundHttpRequest {
   candidate: GatewayModelCandidate;
   upstream: UpstreamSnapshot;
   model: UpstreamModel;
-  'openaiResponses.stateful.deferredHistory': DeferredOpenAIResponsesHistory;
 }
 
 interface GatewayResponse extends InboundHttpResponse {
@@ -114,6 +119,7 @@ interface GatewayResponse extends InboundHttpResponse {
   'inbound.http.framed': InboundHttpFramedValue;
   'inbound.http.earlyStreamCommitted': boolean;
   'outbound.http.dialStartedAt': number;
+  upstreamTranslation: UpstreamTranslationMeta;
 }
 
 export type GatewayCoreOutput<Op extends ProtocolOp> =
@@ -173,3 +179,14 @@ export const GATEWAY_TARGET_REQUEST = {
   model: required,
   payload: required,
 } as const;
+
+export const translatedResponseEdge = <
+  SourceOp extends ProtocolOp,
+  TargetOp extends ProtocolOp,
+>() => ({
+  needs: { response: required<ProtocolOperationResult<TargetOp>>() },
+  provides: {
+    response: required<ProtocolOperationResult<SourceOp>>(),
+    upstreamTranslation: optional<UpstreamTranslationMeta>(),
+  },
+});

@@ -1,4 +1,4 @@
-import { modelPricing, tokenPricingEntry, type ModelPricing } from '@floway-dev/protocols/common';
+import { modelPricing, tokenPricingEntry, type ModelPricing } from '@floway-dev/pricing';
 
 // OpenAI's model list omits prices. Fast costs twice Standard, and requests
 // above 272k input tokens use long-context rates throughout. Cache writes

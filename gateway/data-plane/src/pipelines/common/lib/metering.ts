@@ -1,18 +1,18 @@
-import { isAbortedOperationStreamError } from './errors.ts';
-import { persistPerformanceSample } from '../../../shared/telemetry/performance.ts';
+import { persistPerformanceSample } from '../../../shared/metering/performance.ts';
 import {
   recordUsage,
   tokenUsageMeasurement,
-} from '../../../shared/telemetry/usage.ts';
+} from '../../../shared/metering/usage.ts';
 import type {
   GatewayServices,
   UsageEntry,
 } from '../space.ts';
+import { isAbortedOperationStreamError } from './errors.ts';
 import {
   mergeUsageQuantities,
   type PerformanceOperation,
-  type PerformanceTelemetryContext,
-  type TelemetryModelIdentity,
+  type PerformanceMetricsContext,
+  type MeteredModelIdentity,
   type TokenUsage,
 } from '@floway-dev/gateway-contracts';
 import {
@@ -34,21 +34,21 @@ import type {
   UpstreamSnapshot,
 } from '@floway-dev/upstream';
 
-export const telemetryIdentity = (
+export const meteredIdentity = (
   upstream: UpstreamSnapshot,
   model: UpstreamModel,
-): TelemetryModelIdentity => ({
+): MeteredModelIdentity => ({
   model: model.id,
   upstream: upstream.id,
   pricing: model.pricing ?? null,
 });
 
-export const performanceTelemetry = (
+export const performanceMetricsContext = (
   upstream: UpstreamSnapshot,
   model: UpstreamModel,
   operation: PerformanceOperation,
   services: Pick<GatewayServices, 'auth' | 'runtimeLocation'>,
-): PerformanceTelemetryContext => ({
+): PerformanceMetricsContext => ({
   keyId: services.auth.apiKey.id,
   model: model.id,
   upstream: upstream.id,
@@ -57,14 +57,14 @@ export const performanceTelemetry = (
 });
 
 export const usageEntryFromTokenUsage = (
-  identity: TelemetryModelIdentity,
+  identity: MeteredModelIdentity,
   usage: TokenUsage | null,
 ): UsageEntry => ({
   identity,
   ...tokenUsageMeasurement(usage),
 });
 
-export const requestOnlyUsageEntry = (identity: TelemetryModelIdentity): UsageEntry => ({
+export const requestOnlyUsageEntry = (identity: MeteredModelIdentity): UsageEntry => ({
   identity,
   quantities: {},
 });
@@ -86,7 +86,7 @@ export interface MeteringUsageContext<
 > {
   readonly upstream: UpstreamSnapshot;
   readonly model: UpstreamModel;
-  readonly identity: TelemetryModelIdentity;
+  readonly identity: MeteredModelIdentity;
   readonly payload: ProtocolOpMap[Op]['request']['payload'];
   readonly head: THead;
 }
@@ -98,7 +98,7 @@ export type MeteringStreamUsageContext<
 > = {
   readonly upstream: UpstreamSnapshot;
   readonly model: UpstreamModel;
-  readonly identity: TelemetryModelIdentity;
+  readonly identity: MeteredModelIdentity;
   readonly head: THead;
 };
 
@@ -153,13 +153,13 @@ export const emitUsageEntries = async (
 export const recordScalarMetering = async (
   scope: Pick<StageScope<GatewayServices>, 'services' | 'signal' | 'detach'>,
   record: {
-    readonly telemetry: PerformanceTelemetryContext;
+    readonly metrics: PerformanceMetricsContext;
     readonly response: Result<unknown, OperationError<unknown>>;
     readonly entries: readonly UsageEntry[];
     readonly finishedAt: number;
   },
 ): Promise<void> => {
-  const { telemetry, response, entries, finishedAt } = record;
+  const { metrics, response, entries, finishedAt } = record;
   await emitUsageEntries(scope, entries);
 
   if (!response.ok) {
@@ -169,7 +169,7 @@ export const recordScalarMetering = async (
     scope.services.dump?.setTtftMs(null);
     scope.detach(async services => {
       await persistPerformanceSample(services.gatewayRepo, {
-        telemetry,
+        metrics,
         failed: true,
         ttftMs: null,
         firstOutputTokenAt: null,
@@ -184,7 +184,7 @@ export const recordScalarMetering = async (
   const outputTokens = sumOutputTokens(entries);
   scope.detach(async services => {
     await persistPerformanceSample(services.gatewayRepo, {
-      telemetry,
+      metrics,
       failed: false,
       ttftMs: null,
       firstOutputTokenAt: null,
@@ -198,7 +198,7 @@ export const wrapMeteredStream = <TEvent>(
   scope: StageScope<GatewayServices>,
   stream: Stream<TEvent, OperationStreamError>,
   options: {
-    readonly telemetry: PerformanceTelemetryContext;
+    readonly metrics: PerformanceMetricsContext;
     readonly dialStartedAt: number | null;
     readonly isFirstOutputToken?: ((event: TEvent) => boolean) | undefined;
     readonly isInBandError?: ((event: TEvent) => boolean) | undefined;
@@ -206,7 +206,7 @@ export const wrapMeteredStream = <TEvent>(
   },
 ): Stream<TEvent, OperationStreamError> => {
   const {
-    telemetry,
+    metrics,
     dialStartedAt: upstreamCallStartedAt,
     isFirstOutputToken,
     isInBandError,
@@ -259,7 +259,7 @@ export const wrapMeteredStream = <TEvent>(
         const outputTokens = sumOutputTokens(entries);
         producer.detach(async services => {
           await persistPerformanceSample(services.gatewayRepo, {
-            telemetry,
+            metrics,
             failed: outcome.failed,
             ttftMs: recordedTtftMs,
             firstOutputTokenAt: recordedFirstOutputTokenAt,

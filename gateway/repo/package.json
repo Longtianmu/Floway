@@ -30,14 +30,16 @@
     "@floway-dev/gateway-contracts": "workspace:*",
     "@floway-dev/platform": "workspace:*",
     "@floway-dev/poly-hash": "workspace:*",
+    "@floway-dev/pricing": "workspace:*",
     "@floway-dev/protocols": "workspace:*",
-    "@floway-dev/upstream": "workspace:*",
-    "@noble/hashes": "^2.2.0",
-    "es-toolkit": "^1.49.0",
-    "zod": "^4.4.3"
+    "@floway-dev/upstream-shared": "workspace:*",
+    "@noble/hashes": "^2.5.0",
+    "es-toolkit": "^1.54.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@floway-dev/test-utils": "workspace:*",
-    "sql.js": "^1.14.1"
+    "@floway-dev/upstream": "workspace:*",
+    "sql.js": "^1.17.0"
   }
 }

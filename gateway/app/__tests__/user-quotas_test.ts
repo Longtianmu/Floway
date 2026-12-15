@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest';
 
 import { buildChatGPTUpstreamRecord, requestApp, setupAppTest } from './test-utils/app.ts';
-import { chargeUserQuota, createUpstreamRuntimeRepo } from '@floway-dev/gateway-repo';
+import { chargeUserQuota } from '@floway-dev/gateway-repo';
 import { saveUpstreamForTest } from '@floway-dev/gateway-repo/testing';
+import { createUpstreamRuntimeRepo } from '@floway-dev/upstream';
 import { putChatGPTQuota } from '@floway-dev/upstream-chatgpt';
 
 it('lets admins manage quotas while users can only read their own usage', async () => {

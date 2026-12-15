@@ -1,19 +1,11 @@
-import { readQuotaPeriod } from './period.ts';
-import type { QuotaRecord } from './schema.ts';
 import { addUsageCharges } from '../quota-usage.ts';
 import type { Repo, UsageCharge } from '../types.ts';
+import type { QuotaRecord } from './schema.ts';
 import type { UsageMetricRecord } from '@floway-dev/gateway-contracts';
-import { addDecimalStrings, compareDecimalStrings, decimalStringIsZero, divideDecimalString, multiplyDecimalStrings } from '@floway-dev/protocols/common';
+import { addDecimalStrings, compareDecimalStrings, decimalStringIsZero, divideDecimalString, multiplyDecimalStrings } from '@floway-dev/pricing';
 
 export const USER_QUOTA_MESSAGE = 'Floway user quota reached.';
 export const USER_QUOTA_CODE = 'user_quota_exceeded';
-
-export const hasQuotaCapacity = async (repo: Repo, userId: number, upstreamId: string | null): Promise<boolean> => {
-  const quotas = (await repo.userQuotas.list(userId, upstreamId)).filter(quota => quota.enforce);
-  const now = Date.now();
-  const effective = await Promise.all(quotas.map(quota => readQuotaPeriod(repo, quota, now)));
-  return effective.every(quota => quota === null || !quota.enforce || compareDecimalStrings(quota.spentUsd, quota.limitUsd) < 0);
-};
 
 export const quotaChargeForMetrics = (
   metrics: readonly UsageMetricRecord[],

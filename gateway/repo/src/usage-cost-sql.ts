@@ -1,6 +1,6 @@
 import { usageChargeForTerms } from './quota-usage.ts';
 import type { SqlDatabase } from '@floway-dev/platform';
-import type { DecimalString } from '@floway-dev/protocols/common';
+import type { DecimalString } from '@floway-dev/pricing';
 
 type CostTerm = { quantity: string; unitPrice: string | null; occurrences: number };
 

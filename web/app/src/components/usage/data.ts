@@ -1,3 +1,7 @@
+import { api, callApi, type ApiResult } from '../../api/client';
+import { dashboardFixedRangeQuery } from '../monitoring/dashboard-time';
+import { loadWithResetCycles, singleMonitoringUpstream } from '../monitoring/reset-cycles';
+import { canContinueMonitoringSnapshot, mergeMonitoringSnapshot, sameMonitoringBucketGrid, sameMonitoringScope } from '../monitoring/snapshot';
 import { usageOverviewForDisplay } from './overview';
 import type {
   SearchUsageResponse,
@@ -7,10 +11,6 @@ import type {
   UsageOverviewResponse,
   UsageRange,
 } from './types';
-import { api, callApi, type ApiResult } from '../../api/client';
-import { dashboardFixedRangeQuery } from '../telemetry/dashboard-time';
-import { loadWithResetCycles, singleTelemetryUpstream } from '../telemetry/reset-cycles';
-import { canContinueTelemetrySnapshot, mergeTelemetrySnapshot, sameTelemetryBucketGrid, sameTelemetryScope } from '../telemetry/snapshot';
 import { sortApiKeysByName, type SearchUsageByKeyResponse, type SearchUsageByUserResponse, type TokenUsageOverviewResponse } from '@floway-dev/gateway-contracts';
 
 const userBucketId = (userId: number) => `user-${userId}`;
@@ -51,7 +51,7 @@ const sameMembers = <T>(left: readonly T[], right: readonly T[]): boolean => {
 };
 
 const sameUsageQuery = (left: UsageOverviewQuery, right: UsageOverviewQuery): boolean =>
-  sameTelemetryBucketGrid(left, right)
+  sameMonitoringBucketGrid(left, right)
   && (left.group_by === 'keyId') === (right.group_by === 'keyId')
   && sameMembers(left.filter_model, right.filter_model)
   && sameMembers(left.filter_upstream, right.filter_upstream)
@@ -63,17 +63,17 @@ export const createUsageOverviewLoader = (): UsageOverviewLoader => {
   return async (range, groupBy, filters, loadedAt, signal) => {
     const query = buildUsageOverviewQuery(range, groupBy, filters, loadedAt);
     let previous = latest && sameUsageQuery(latest.query, query) ? latest.snapshot : undefined;
-    const cursor = canContinueTelemetrySnapshot(previous, query) ? previous.cursor : undefined;
+    const cursor = canContinueMonitoringSnapshot(previous, query) ? previous.cursor : undefined;
     const load = (cursor: string | undefined) => callApi(() => api.api['token-usage'].overview.$get({ query: cursor === undefined ? query : { ...query, cursor } }, { init: { signal } }));
     let result = await load(cursor);
     if (result.error) return result;
-    if (previous && !result.data.reset && !sameTelemetryScope(previous.scope, result.data.scope)) {
+    if (previous && !result.data.reset && !sameMonitoringScope(previous.scope, result.data.scope)) {
       previous = undefined;
       if (!signal.aborted) latest = undefined;
       result = await load(undefined);
       if (result.error) return result;
     }
-    const snapshot = mergeTelemetrySnapshot(previous, result.data, query.start);
+    const snapshot = mergeMonitoringSnapshot(previous, result.data, query.start);
     const data = usageOverviewForDisplay(snapshot, groupBy);
     if (!signal.aborted) latest = { query, snapshot };
     return { data };
@@ -88,7 +88,7 @@ const loadUsageAndSearch = async (
   filters: UsageFilters,
   loadedAt: number,
   signal: AbortSignal,
-  knownAuditableUserIds?: readonly number[],
+  knownVisibleUserIds?: readonly number[],
 ) => {
   const { start, end } = dashboardFixedRangeQuery(range, loadedAt);
   const searchViewFor = (ids: readonly number[] | undefined): SearchUsageView => ids?.some(id => String(id) !== currentUserId)
@@ -99,19 +99,19 @@ const loadUsageAndSearch = async (
       ? { start, end, include_user_metadata: '1', view }
       : { start, end, include_key_metadata: '1', view },
   }, { init: { signal } }));
-  let searchView = searchViewFor(knownAuditableUserIds);
+  let searchView = searchViewFor(knownVisibleUserIds);
   let usageResult;
   let searchResult;
-  if (knownAuditableUserIds === undefined) {
+  if (knownVisibleUserIds === undefined) {
     usageResult = await loadUsageOverview(range, groupBy, filters, loadedAt, signal);
-    searchView = searchViewFor(usageResult.data?.auditableUserIds);
+    searchView = searchViewFor(usageResult.data?.visibleUserIds);
     searchResult = await loadSearch(searchView);
   } else {
     [usageResult, searchResult] = await Promise.all([
       loadUsageOverview(range, groupBy, filters, loadedAt, signal),
       loadSearch(searchView),
     ]);
-    const currentSearchView = usageResult.data === undefined ? searchView : searchViewFor(usageResult.data.auditableUserIds);
+    const currentSearchView = usageResult.data === undefined ? searchView : searchViewFor(usageResult.data.visibleUserIds);
     if (!signal.aborted && currentSearchView !== searchView) {
       searchView = currentSearchView;
       searchResult = await loadSearch(searchView);
@@ -140,7 +140,7 @@ export const loadUsagePageData = async (
   knownAuditableUserIds?: readonly number[],
 ) => {
   const { data, range: resolved, resetCycles, error } = await loadWithResetCycles(
-    singleTelemetryUpstream(filters.upstream, 'usage'), range, loadedAt, signal,
+    singleMonitoringUpstream(filters.upstream, 'usage'), range, loadedAt, signal,
     active => loadUsageAndSearch(loadUsageOverview, currentUserId, active, groupBy, filters, loadedAt, signal, knownAuditableUserIds),
   );
   return {

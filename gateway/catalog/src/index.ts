@@ -15,7 +15,12 @@ export type {
   InternalModel,
 } from './upstreams/catalog.ts';
 export {
+  isModelsCacheDue,
+  MODEL_CATALOG_REVISION,
+} from './upstreams/models-cache-contract.ts';
+export {
   isModelsRefreshConfigurationError,
+  listDueModelsRefresh,
   modelsRefreshErrorMessage,
   refreshModels,
   refreshModelsExplicit,
@@ -26,3 +31,10 @@ export {
   enumerateModelCandidates,
   type GatewayModelCandidate,
 } from './upstreams/resolution.ts';
+export {
+  hasQuotaCapacity,
+  metricDisplayResolverForKind,
+  quotaResetDisplay,
+  readQuotaPeriod,
+  readUpstreamMetricResetAt,
+} from './user-quotas/period.ts';
