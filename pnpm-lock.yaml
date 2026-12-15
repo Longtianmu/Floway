@@ -974,6 +974,9 @@ importers:
       '@floway-dev/gateway-catalog':
         specifier: workspace:*
         version: link:../gateway/catalog
+      '@floway-dev/gateway-repo':
+        specifier: workspace:*
+        version: link:../gateway/repo
       '@floway-dev/pricing':
         specifier: workspace:*
         version: link:../libs/pricing

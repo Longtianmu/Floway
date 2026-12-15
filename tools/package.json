@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@floway-dev/gateway-catalog": "workspace:*",
+    "@floway-dev/gateway-repo": "workspace:*",
     "@floway-dev/pricing": "workspace:*",
     "@floway-dev/upstream": "workspace:*",
     "@floway-dev/upstream-claude-code": "workspace:*",

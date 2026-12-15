@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -25,13 +24,12 @@ if (typeof database?.database_id !== 'string' || !database.database_id.trim()) t
 const migrations = readdirSync(resolve(root, database.migrations_dir ?? 'migrations'))
   .filter(name => name.endsWith('.sql')).toSorted();
 
-const wrangler = createRequire(import.meta.url).resolve('wrangler/bin/wrangler.js');
 guardCloudflareRelease(operation, migrations, {
   ledger: database.migrations_table ?? 'd1_migrations',
   databaseId: database.database_id,
   maintenanceVersionId: process.env.FLOWAY_MAINTENANCE_VERSION_ID,
 }, args => {
-  const stdout = execFileSync(process.execPath, [wrangler, ...args, '--config', configPath, '--json'], {
+  const stdout = execFileSync('pnpm', ['wrangler', ...args, '--config', configPath, '--json'], {
     cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
   });
   return JSON.parse(stdout) as unknown;
