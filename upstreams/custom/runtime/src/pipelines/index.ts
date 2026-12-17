@@ -7,8 +7,8 @@ import {
 import { applyCustomProtocolHeaders } from './lib/headers.ts';
 import { customFilterInboundHeadersStage } from './stages/filter-inbound-headers.ts';
 import { customNormalizeGeminiModelStage } from './stages/normalize-gemini-model.ts';
+import type { TextValue } from '@floway-dev/json-shared';
 import { compose, required } from '@floway-dev/pipeline';
-import type { TextValue } from '@floway-dev/protocols/common';
 import { DEFAULT_DECISION_PATHS } from '@floway-dev/protocols/decision';
 import type { GeminiCountTokensPayload } from '@floway-dev/protocols/gemini-generate-content';
 import { serializeModelFieldOpenAIAudioTranscriptionRequest } from '@floway-dev/protocols/openai-audio';
@@ -362,7 +362,9 @@ export const customPipelines = {
         return {
           url: joinBaseAndPath(config.baseUrl, path),
           method: 'POST',
-          headers: applyCustomProtocolHeaders(config, 'bearer', headers),
+          // The Gemini Decisions API takes its key in `x-goog-api-key`.
+          // https://aistudio.google.com/docs/decisions-api#quickstart
+          headers: applyCustomProtocolHeaders(config, decisionTarget.protocol === 'gemini-decisions' ? 'x-goog-api-key' : 'bearer', headers),
           body: { kind: 'json', value: serializeDecisionRequest(decisionTarget.protocol, model.upstreamModelId, payload) },
         };
       }),

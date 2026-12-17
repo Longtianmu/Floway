@@ -385,6 +385,9 @@ importers:
 
   gateway/contracts:
     dependencies:
+      '@floway-dev/json-shared':
+        specifier: workspace:*
+        version: link:../../libs/json/shared
       '@floway-dev/pricing':
         specifier: workspace:*
         version: link:../../libs/pricing
@@ -424,6 +427,9 @@ importers:
       '@floway-dev/gateway-web-search':
         specifier: workspace:*
         version: link:../web-search
+      '@floway-dev/json-shared':
+        specifier: workspace:*
+        version: link:../../libs/json/shared
       '@floway-dev/platform':
         specifier: workspace:*
         version: link:../../libs/platform
@@ -491,6 +497,9 @@ importers:
       '@floway-dev/http':
         specifier: workspace:*
         version: link:../../libs/http
+      '@floway-dev/json-shared':
+        specifier: workspace:*
+        version: link:../../libs/json/shared
       '@floway-dev/pipeline':
         specifier: workspace:*
         version: link:../../libs/pipeline
@@ -568,6 +577,9 @@ importers:
       '@floway-dev/gateway-repo':
         specifier: workspace:*
         version: link:../repo
+      '@floway-dev/json-shared':
+        specifier: workspace:*
+        version: link:../../libs/json/shared
       '@floway-dev/pipeline':
         specifier: workspace:*
         version: link:../../libs/pipeline
@@ -602,6 +614,9 @@ importers:
       '@floway-dev/gateway-contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@floway-dev/json-shared':
+        specifier: workspace:*
+        version: link:../../libs/json/shared
       '@floway-dev/platform':
         specifier: workspace:*
         version: link:../../libs/platform
@@ -701,6 +716,9 @@ importers:
       '@floway-dev/http':
         specifier: workspace:*
         version: link:../../libs/http
+      '@floway-dev/json-shared':
+        specifier: workspace:*
+        version: link:../../libs/json/shared
       '@floway-dev/protocols':
         specifier: workspace:*
         version: link:../../libs/protocols
@@ -716,6 +734,9 @@ importers:
       '@floway-dev/gateway-repo':
         specifier: workspace:*
         version: link:../repo
+      '@floway-dev/json-shared':
+        specifier: workspace:*
+        version: link:../../libs/json/shared
       '@floway-dev/platform':
         specifier: workspace:*
         version: link:../../libs/platform
@@ -748,6 +769,28 @@ importers:
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2
+
+  libs/json/runtime:
+    dependencies:
+      '@floway-dev/http':
+        specifier: workspace:*
+        version: link:../../http
+      '@floway-dev/json-shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@floway-dev/platform':
+        specifier: workspace:*
+        version: link:../../platform
+
+  libs/json/shared:
+    dependencies:
+      '@discoveryjs/json-ext':
+        specifier: 1.1.0
+        version: 1.1.0(patch_hash=481fc61758af35cca4b19ff47a4f7515c1750ef5fef628a5e2e80fb602f3e4bd)
+    devDependencies:
+      '@floway-dev/test-utils':
+        specifier: workspace:*
+        version: link:../../test-utils
 
   libs/pipeline: {}
 
@@ -787,9 +830,9 @@ importers:
 
   libs/protocols:
     dependencies:
-      '@discoveryjs/json-ext':
-        specifier: 1.1.0
-        version: 1.1.0(patch_hash=481fc61758af35cca4b19ff47a4f7515c1750ef5fef628a5e2e80fb602f3e4bd)
+      '@floway-dev/json-shared':
+        specifier: workspace:*
+        version: link:../json/shared
       content-type:
         specifier: ^3.1.1
         version: 3.1.1
@@ -848,6 +891,9 @@ importers:
 
   libs/translate:
     dependencies:
+      '@floway-dev/json-shared':
+        specifier: workspace:*
+        version: link:../json/shared
       '@floway-dev/protocols':
         specifier: workspace:*
         version: link:../protocols
@@ -1137,6 +1183,9 @@ importers:
       '@floway-dev/http':
         specifier: workspace:*
         version: link:../../../libs/http
+      '@floway-dev/json-shared':
+        specifier: workspace:*
+        version: link:../../../libs/json/shared
       '@floway-dev/pipeline':
         specifier: workspace:*
         version: link:../../../libs/pipeline
@@ -1251,6 +1300,9 @@ importers:
       '@floway-dev/http':
         specifier: workspace:*
         version: link:../../../libs/http
+      '@floway-dev/json-shared':
+        specifier: workspace:*
+        version: link:../../../libs/json/shared
       '@floway-dev/pipeline':
         specifier: workspace:*
         version: link:../../../libs/pipeline
@@ -1368,6 +1420,9 @@ importers:
       '@floway-dev/http':
         specifier: workspace:*
         version: link:../../../libs/http
+      '@floway-dev/json-shared':
+        specifier: workspace:*
+        version: link:../../../libs/json/shared
       '@floway-dev/pipeline':
         specifier: workspace:*
         version: link:../../../libs/pipeline
@@ -1499,6 +1554,12 @@ importers:
       '@floway-dev/http':
         specifier: workspace:*
         version: link:../../../libs/http
+      '@floway-dev/json':
+        specifier: workspace:*
+        version: link:../../../libs/json/runtime
+      '@floway-dev/json-shared':
+        specifier: workspace:*
+        version: link:../../../libs/json/shared
       '@floway-dev/pipeline':
         specifier: workspace:*
         version: link:../../../libs/pipeline
@@ -1600,6 +1661,9 @@ importers:
       '@floway-dev/http':
         specifier: workspace:*
         version: link:../../../libs/http
+      '@floway-dev/json-shared':
+        specifier: workspace:*
+        version: link:../../../libs/json/shared
       '@floway-dev/pipeline':
         specifier: workspace:*
         version: link:../../../libs/pipeline
@@ -1821,6 +1885,9 @@ importers:
       '@floway-dev/http':
         specifier: workspace:*
         version: link:../../../libs/http
+      '@floway-dev/json-shared':
+        specifier: workspace:*
+        version: link:../../../libs/json/shared
       '@floway-dev/pipeline':
         specifier: workspace:*
         version: link:../../../libs/pipeline
@@ -1922,12 +1989,18 @@ importers:
       '@floway-dev/http':
         specifier: workspace:*
         version: link:../../../libs/http
+      '@floway-dev/json-shared':
+        specifier: workspace:*
+        version: link:../../../libs/json/shared
       '@floway-dev/pipeline':
         specifier: workspace:*
         version: link:../../../libs/pipeline
       '@floway-dev/protocols':
         specifier: workspace:*
         version: link:../../../libs/protocols
+      '@floway-dev/translate':
+        specifier: workspace:*
+        version: link:../../../libs/translate
       '@floway-dev/upstream':
         specifier: workspace:*
         version: link:../../core/runtime
@@ -2245,6 +2318,9 @@ importers:
 
   web/lib:
     dependencies:
+      '@floway-dev/json-shared':
+        specifier: workspace:*
+        version: link:../../libs/json/shared
       '@floway-dev/pricing':
         specifier: workspace:*
         version: link:../../libs/pricing

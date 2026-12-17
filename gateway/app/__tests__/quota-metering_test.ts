@@ -6,6 +6,50 @@ import { type QuotaRecord, usageHourAt } from '@floway-dev/gateway-repo';
 import { saveUpstreamForTest } from '@floway-dev/gateway-repo/testing';
 import { jsonResponse, withMockedFetch } from '@floway-dev/test-utils';
 
+const contents = [{ role: 'user', parts: [{ text: 'Hello' }] }];
+
+it.each([
+  { path: '/v1beta/models/chat:generateContent', body: { contents } },
+  { path: '/v1beta/models/chat:countTokens', body: { contents } },
+  {
+    path: '/v1beta/decisions',
+    body: { model: 'decision', input: 'Hello', questions: { greeting: { type: 'noul', instructions: 'Is this a greeting?' } } },
+  },
+])('returns a Gemini RPC error on $path when the user quota is exhausted', async ({ path, body }) => {
+  const { repo, apiKey } = await setupAppTest({ upstream: null });
+  await saveUpstreamForTest(repo.upstreams, buildCustomUpstreamRecord({
+    config: {
+      baseUrl: 'https://quota.example.com', apiKey: 'fake', ingressHeadersRules: [],
+      endpoints: { geminiGenerateContent: {} }, modelsFetch: { enabled: false, authStyle: 'bearer' },
+    },
+  }), {
+    manualModels: [
+      { upstreamModelId: 'chat', kind: 'chat', endpoints: { geminiGenerateContent: {} } },
+      { upstreamModelId: 'decision', kind: 'decision', endpoints: { decision: {} }, decisionTarget: { protocol: 'typesafe-systemone' } },
+    ],
+  });
+  expect(await repo.userQuotas.insert({
+    id: crypto.randomUUID(), userId: apiKey.userId, upstreamId: null, limitUsd: '1', enforce: true,
+    reset: { kind: 'manual' }, startsAt: Date.now(), spentUsd: '1', unpriced: false,
+  })).toBe(true);
+  const calls: string[] = [];
+  await withMockedFetch(request => {
+    calls.push(request.url);
+    return jsonResponse({});
+  }, async () => {
+    const response = await requestAppWithWarmModels(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': apiKey.key },
+      body: JSON.stringify(body),
+    });
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({
+      error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Floway user quota reached.' },
+    });
+  });
+  expect(calls).toEqual([]);
+});
+
 it('charges equivalent pricing across API keys, skips an exhausted upstream, and blocks only enforced limits', async () => {
   const { repo, apiKey } = await setupAppTest();
   await repo.upstreams.deleteAll();

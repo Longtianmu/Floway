@@ -2,24 +2,22 @@ import {
   translatedResponseEdge,
   type GatewayServices,
 } from '../../../../common/index.ts';
+import { geminiRpcErrorPayload } from '../../../../common/lib/gemini-errors.ts';
 import {
   chatTargetPicker,
   reshapeTranslatedCountTokens,
   sidecarCodecFactoryFor,
   SidecarDomain,
 } from '../../../common/index.ts';
-import {
-  geminiGenerateContentInputError,
-  geminiGenerateContentRpcErrorPayload,
-} from '../../lib/errors.ts';
+import { geminiGenerateContentInputError } from '../../lib/errors.ts';
 import { rewriteGeminiGenerateContentHostedToolsPayload } from '../../stages/run-hosted-tools/index.ts';
+import type { TextValue } from '@floway-dev/json-shared';
 import {
   defineBranch,
   required,
   service,
 } from '@floway-dev/pipeline';
 import type { AnthropicMessagesPayload } from '@floway-dev/protocols/anthropic-messages';
-import type { TextValue } from '@floway-dev/protocols/common';
 import type {
   GeminiGenerateContentCountTokensResult,
   GeminiGenerateContentPayload,
@@ -93,8 +91,8 @@ export const routeGeminiGenerateContentCountTokensTargetStage = defineBranch({
     const reshaped = reshapeTranslatedCountTokens(targetRes, {
       targetApi: 'anthropicMessages',
       translateError: trip.error,
-      fallbackErrorBody: geminiGenerateContentRpcErrorPayload,
-      invalidResponseError: message => geminiGenerateContentRpcErrorPayload(502, message),
+      fallbackErrorBody: geminiRpcErrorPayload,
+      invalidResponseError: message => geminiRpcErrorPayload(502, message),
       encodeCount: (totalTokens): GeminiGenerateContentCountTokensResult => ({ totalTokens }),
     });
     return {

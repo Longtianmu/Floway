@@ -1193,6 +1193,7 @@ const zhHansCN = {
         voyageRerank: 'Voyage Rerank',
         typesafeSystemOne: 'System One 决策',
         openAiDecisions: 'OpenAI Decisions',
+        geminiDecisions: 'Gemini Decisions',
         codexSearch: 'Codex Alpha 搜索',
       },
     },

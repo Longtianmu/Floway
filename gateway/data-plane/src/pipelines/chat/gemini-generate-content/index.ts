@@ -2,6 +2,7 @@ import {
   applyTranslationDumpStage,
   createInboundEarlyStreamStage,
   createResolveCandidatesStage,
+  createRunFailoverStage,
   createStampResponseIdStage,
   defineHttpRoute,
   encodeHttpStage,
@@ -9,8 +10,8 @@ import {
   gatewaySpace,
   INBOUND_HTTP_REQUEST,
   INBOUND_HTTP_RESPONSE,
-  createRunFailoverStage,
 } from '../../common/index.ts';
+import { geminiQuotaErrorPayload, renderGeminiHostError } from '../../common/lib/gemini-errors.ts';
 import {
   openaiImagesEditsTarget,
   openaiImagesGenerationsTarget,
@@ -32,12 +33,10 @@ import {
 } from './lib/affinity.ts';
 import {
   geminiGenerateContentGatewayError,
-  geminiGenerateContentRpcErrorPayload,
   geminiGenerateContentMissingModelError,
   geminiGenerateContentRoutingUnavailableError,
   geminiGenerateContentUnsupportedModelError,
   operationErrorToGeminiGenerateContentErrorEvent,
-  renderGeminiGenerateContentHostError,
 } from './lib/errors.ts';
 import { geminiGenerateContentGenerateTargetPicker } from './lib/shape.ts';
 import { collectGeminiGenerateContentStreamStage } from './stages/collect-stream.ts';
@@ -54,8 +53,8 @@ import { runGeminiGenerateContentHostedToolsStage } from './stages/run-hosted-to
 import { stampGeminiGenerateContentAffinityEgressStage } from './stages/stamp-affinity-egress.ts';
 import { suppressGeminiGenerateContentThoughtsStage } from './stages/suppress-thoughts.ts';
 import { geminiGenerateContentTarget } from './target.ts';
+import { encodeBase64url } from '@floway-dev/json-shared';
 import { compose, optional, required } from '@floway-dev/pipeline';
-import { encodeBase64url } from '@floway-dev/protocols/common';
 import {
   geminiGenerateContentWantsImageOutput,
   hasGeminiGenerateContentInlineInputImages,
@@ -137,7 +136,7 @@ const geminiGenerateContentGeneratePipeline = compose({
       routingUnavailableError: geminiGenerateContentRoutingUnavailableError,
     }),
     applyTranslationDumpStage,
-    createRunFailoverStage(message => geminiGenerateContentRpcErrorPayload(429, message)),
+    createRunFailoverStage(geminiQuotaErrorPayload),
     routeGeminiGenerateContentModalityStage.to({
       chat: geminiGenerateContentChatDispatch,
       openaiImagesGenerations: openaiImagesGenerationsTarget,
@@ -159,5 +158,5 @@ export const geminiGenerateContentRoute = defineHttpRoute(
       }),
     ],
   }),
-  renderGeminiGenerateContentHostError,
+  renderGeminiHostError(() => 500),
 );

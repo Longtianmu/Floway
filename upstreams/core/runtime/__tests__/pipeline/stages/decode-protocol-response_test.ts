@@ -35,6 +35,7 @@ import {
   stubUpstreamSnapshot,
 } from '../helpers.ts';
 import { HTTP_TRANSPORT_FAILURE, HttpTransportError } from '@floway-dev/http';
+import { createLazyText, isRawNumber, type LazyTextBlobStore } from '@floway-dev/json-shared';
 import {
   compose,
   defineStep,
@@ -46,12 +47,7 @@ import {
   type HttpHeaders,
   type Result,
 } from '@floway-dev/pipeline';
-import {
-  createLazyText,
-  isRawNumber,
-  type HttpRequestBody,
-  type LazyTextBlobStore,
-} from '@floway-dev/protocols/common';
+import { type HttpRequestBody } from '@floway-dev/protocols/common';
 import {
   requireDecisionTarget,
   requireRerankTarget,
@@ -1153,7 +1149,7 @@ describe('createDecodeProtocolResponseStage', () => {
       }
     }
 
-    // 4. GeminiGenerateContentErrorResponse: direct object, [{ error }] array unwrap, and RPC status normalization
+    // 4. GoogleRpcErrorResponse: direct object, [{ error }] array unwrap, and RPC status normalization
     const geminiPipeline = defaultPipelines.geminiGenerateContent;
 
     // Direct object with matching status (429)
