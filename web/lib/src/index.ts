@@ -58,6 +58,7 @@ export {
   shortDate,
 } from './format-time';
 export {
+  hexToOklchHue,
   HUE_RAIL_GRADIENT,
   hueBadgeTone,
   oklchToHex,

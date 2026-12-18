@@ -60,9 +60,14 @@ import {
   useRefreshOnChange,
 } from '@floway-dev/web-ui';
 import { ScrollArea } from '@floway-dev/web-ui/scroll-area';
-import { fluentComponents } from '@floway-dev/web-winui';
-
-const { Button, Spinner, Tab, TabList, Text, Tooltip } = fluentComponents;
+import {
+  Button,
+  Spinner,
+  Tab,
+  TabList,
+  Text,
+  Tooltip,
+} from '@floway-dev/web-winui';
 
 interface LoaderData {
   currentUserId: string;
@@ -248,7 +253,15 @@ export default function DashboardMonitorPerformance({ loaderData }: Route.Compon
   );
 
   const [editingRange, setEditingRange] = useState(false);
-  useMonitoringPolling(poll, loadedQuery.range, !editingRange && !refreshing);
+  const refreshingRef = useRef(refreshing);
+  useEffect(() => {
+    refreshingRef.current = refreshing;
+  }, [refreshing]);
+  const pollIfIdle = useCallback(async (options: { background: boolean }) => {
+    if (refreshingRef.current) return;
+    await poll(options);
+  }, [poll]);
+  useMonitoringPolling(pollIfIdle, loadedQuery.range, !editingRange);
 
   const rankingDimension = pendingBreakdown ?? breakdownGroup;
   const needsRanking = overview !== null && regionAvailable !== null
@@ -320,15 +333,9 @@ export default function DashboardMonitorPerformance({ loaderData }: Route.Compon
   }));
   const buckets = useMemo(() => dashboardChartBuckets(loadedQuery.range, loadedAt), [loadedAt, loadedQuery.range]);
   const labels = useMemo(() => overview && performanceLabels(overview, overview.upstreams), [overview]);
-  const chartView = useMemo(() => {
-    if (overview === null || labels === null) return null;
-    if (dataset === null) {
-      return {
-        chart: buildPerformanceChart(overview.series, metric, percentile, loadedQuery.groupBy, labels, buckets, loadedQuery.range),
-        other: undefined,
-      };
-    }
-    const data = buildPerformanceChartData({
+  const chartData = useMemo(() => {
+    if (overview === null || labels === null || dataset === null) return null;
+    return buildPerformanceChartData({
       dataset,
       buckets,
       groupBy: loadedQuery.groupBy,
@@ -339,11 +346,20 @@ export default function DashboardMonitorPerformance({ loaderData }: Route.Compon
       labels,
       otherLabel: t('charts.series.other'),
     });
+  }, [buckets, dataset, foldSmallSeries, hiddenSeries, labels, loadedQuery.groupBy, mergeModelVariants, metric, overview, t]);
+  const chartView = useMemo(() => {
+    if (overview === null || labels === null) return null;
+    if (chartData === null) {
+      return {
+        chart: buildPerformanceChart(overview.series, metric, percentile, loadedQuery.groupBy, labels, buckets, loadedQuery.range),
+        other: undefined,
+      };
+    }
     return {
-      chart: buildPerformanceChart(data.series, metric, percentile, loadedQuery.groupBy, labels, buckets, loadedQuery.range, data),
-      other: data.other,
+      chart: buildPerformanceChart(chartData.series, metric, percentile, loadedQuery.groupBy, labels, buckets, loadedQuery.range, chartData),
+      other: chartData.other,
     };
-  }, [buckets, dataset, foldSmallSeries, hiddenSeries, labels, loadedQuery.groupBy, loadedQuery.range, mergeModelVariants, metric, overview, percentile, t]);
+  }, [buckets, chartData, labels, loadedQuery.groupBy, loadedQuery.range, metric, overview, percentile]);
 
   const changeBreakdown = (key: PerformanceGroupBy) => {
     if (key === rankingDimension) return;

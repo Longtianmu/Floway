@@ -4,6 +4,11 @@ import { FlowayMaintenanceError } from '../../src/api/client';
 import { getSessionToken, setSessionToken } from '../../src/auth/session';
 import { resetWebPluginsForTesting } from '../../src/plugins/loader';
 import { clientLoader, resolveDashboardTransition, shouldRevalidate } from '../../src/routes/dashboard';
+import { handle as upstreamsListHandle } from '../../src/routes/dashboard-providers-upstreams';
+import { handle as upstreamsCopyHandle } from '../../src/routes/dashboard-providers-upstreams-copy';
+import { handle as upstreamsEditHandle } from '../../src/routes/dashboard-providers-upstreams-edit';
+import { handle as upstreamsNewHandle } from '../../src/routes/dashboard-providers-upstreams-new';
+import { isDashboardWorkspaceHandle, readDashboardSubpageRoot } from '../../src/routes/dashboard-route-handle';
 import { requireDashboardAdmin, requireDashboardPermissions, requireDashboardUser } from '../../src/routes/guards';
 import { useAuthStore } from '../../src/stores/auth-store';
 import { defaultUserPreferences } from '@floway-dev/gateway-contracts';
@@ -43,7 +48,12 @@ test('parallel dashboard guards surface the same maintenance failure and retain 
   const fetch = vi.fn(async () => new Response('Maintenance', {
     status: 503, headers: { 'x-floway-maintenance': '1', 'retry-after': '30' },
   }));
-  vi.stubGlobal('fetch', fetch);
+  vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
+    if (new URL(String(input), 'http://localhost').pathname === '/api/plugins/web-runtime') {
+      return Promise.resolve(Response.json({ plugins: [] }));
+    }
+    return fetch();
+  });
   const pending = [clientLoader(), requireDashboardUser(), requireDashboardAdmin(), requireDashboardPermissions()];
   const results = await Promise.allSettled(pending);
   const error = useAuthStore.getState().error;
@@ -113,4 +123,30 @@ test('dashboard transitions slide only across depth changes and use entrance for
     toPathname: '/dashboard/providers/upstreams',
     toSubpageRoot: null,
   })).toBe('entrance');
+});
+
+test('upstreams routes share one subpage root for hierarchical slide transitions while keeping workspace layout on editors', () => {
+  const root = '/dashboard/providers/upstreams';
+  expect(readDashboardSubpageRoot(upstreamsListHandle)).toBe(root);
+  expect(isDashboardWorkspaceHandle(upstreamsListHandle)).toBe(false);
+
+  for (const editorHandle of [upstreamsEditHandle, upstreamsNewHandle, upstreamsCopyHandle]) {
+    expect(readDashboardSubpageRoot(editorHandle)).toBe(root);
+    expect(isDashboardWorkspaceHandle(editorHandle)).toBe(true);
+  }
+
+  for (const childPath of [`${root}/up_1`, `${root}/new/custom`, `${root}/up_1/copy`]) {
+    expect(resolveDashboardTransition({
+      fromPathname: root,
+      fromSubpageRoot: root,
+      toPathname: childPath,
+      toSubpageRoot: root,
+    })).toBe('slide-forward');
+    expect(resolveDashboardTransition({
+      fromPathname: childPath,
+      fromSubpageRoot: root,
+      toPathname: root,
+      toSubpageRoot: root,
+    })).toBe('slide-back');
+  }
 });

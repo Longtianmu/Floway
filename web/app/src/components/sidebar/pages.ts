@@ -97,5 +97,3 @@ export const accountPage: DashboardPage = {
 };
 
 export const dashboardPages: DashboardPage[] = [...navGroups.flatMap(group => group.items), accountPage];
-
-export const pageLabelKeys = new Map(dashboardPages.map(page => [page.to, page.labelKey]));

@@ -69,6 +69,7 @@ const en = {
     },
     upstreams: {
       title: 'Upstreams',
+      breadcrumbLabel: 'Upstreams navigation',
       empty: 'No upstreams configured. Add an upstream to serve models.',
       actions: {
         create: 'New upstream',
@@ -147,7 +148,6 @@ const en = {
         prefixInvalid: 'The prefix must end in /, use only letters, numbers, dots, underscores, hyphens, or slashes, and contain at most {{max, number}} characters.',
         prefixDescription: 'Matched as a literal prefix on incoming model IDs. Must end with /.',
         actions: {
-          back: 'Back to upstreams',
           save: 'Save changes',
           reorder: 'Reorder',
           remove: 'Remove',
@@ -196,6 +196,7 @@ const en = {
         },
         options: {
           inheritedValue: '{{value}} ({{source}})',
+          defaultUnavailable: 'Default unavailable (plugin not loaded)',
           sources: {
             default: 'Default',
             upstream: 'Upstream',
@@ -626,10 +627,12 @@ const en = {
         },
         decisionPath: 'Path override',
         decisionPathHint: 'Leave blank to use the protocol default.',
+        decisionPathReadOnly: 'API path',
         decisionProtocol: 'Decision protocol',
         decisionTarget: 'Decision target',
         rerankPath: 'Path override',
         rerankPathHint: 'Leave blank to use the protocol default.',
+        rerankPathReadOnly: 'API path',
         rerankProtocol: 'Rerank protocol',
         rerankProtocols: {
           'cohere-v1': 'Cohere v1',
@@ -2033,6 +2036,10 @@ const en = {
       errorBoundary: {
         title: 'Plugin UI failed to render',
         description: 'This plugin failed to render its configuration view. Saved configuration is shown read-only below.',
+      },
+      syncError: {
+        title: 'Plugin UI sync failed',
+        detail: 'Could not sync plugin UI bundles from the server: {{message}}',
       },
       development: {
         title: 'Development',

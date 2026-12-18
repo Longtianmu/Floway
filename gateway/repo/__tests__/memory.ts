@@ -63,8 +63,8 @@ import type {
   SessionsRepo,
   StoredOpenAIResponsesItem,
   StoredOpenAIResponsesSnapshot,
+  StoredPluginEvaluation,
   StoredPluginRecord,
-  StoredPluginServerEvaluation,
   StoredUpstreamMeta,
   StoredUpstreamRecord,
   UpstreamCatalogFilter,
@@ -2112,15 +2112,17 @@ class MemoryPluginsRepo implements PluginsRepo {
     return Promise.resolve(true);
   }
 
-  updateServerEvaluation(
+  updateEvaluation(
     id: string,
     sha256: string,
-    evaluation: StoredPluginServerEvaluation,
+    evaluation: StoredPluginEvaluation,
   ): Promise<boolean> {
     const existing = this.store.get(id);
     if (!existing || existing.sha256 !== sha256) return Promise.resolve(false);
     this.store.set(id, {
       ...existing,
+      archiveIncompatible: evaluation.archiveIncompatible,
+      archiveDiagnosticsJson: evaluation.archiveDiagnosticsJson,
       serverStatus: evaluation.serverStatus,
       serverDiagnosticsJson: evaluation.serverDiagnosticsJson,
       serverCompatFingerprint: evaluation.serverCompatFingerprint,

@@ -5,11 +5,12 @@ import { isCalendarRange, isResetRange, sameDashboardRange, type DashboardPreset
 import { ResetCyclePicker } from './reset-cycle-picker';
 import type { ResetCycleHistory } from './reset-cycles';
 import { calendarDate, parseCalendarDate, numericDate, numericDateTime } from '@floway-dev/web-lib';
-import { CalendarRange, ChoiceGroup, LISTBOX_POSITIONING, type CalendarRangeSelection } from '@floway-dev/web-ui';
+import { ChoiceGroup, LISTBOX_POSITIONING } from '@floway-dev/web-ui';
+import { CalendarRange, type CalendarRangeSelection } from '@floway-dev/web-ui/calendar-range';
 import { ScrollArea } from '@floway-dev/web-ui/scroll-area';
-import { fluentComponents } from '@floway-dev/web-winui';
+import { Popover, PopoverSurface } from '@floway-dev/web-winui';
+import './time-range.css';
 
-const { Popover, PopoverSurface } = fluentComponents;
 type RangePicker = 'custom' | 'reset-cycle';
 
 export function MonitoringTimeRange({ addressOf, ariaLabel, disabled = false, loadedAt, onChange, onEditingChange, range, resetCycles = null }: {
