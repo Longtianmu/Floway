@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { parse, type ParseError } from 'jsonc-parser';
 
-import { guardCloudflareRelease } from '../tools/src/cloudflare-release-guard.ts';
+import { guardCloudflareRelease } from '../tools/repo/src/cloudflare-release-guard.ts';
 
 const operation = process.argv[2];
 if (process.argv.length !== 3 || (operation !== 'deploy' && operation !== 'migrate')) {

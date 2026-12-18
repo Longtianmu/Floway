@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 import { FlowayMaintenanceError } from '../../src/api/client';
 import { getSessionToken, setSessionToken } from '../../src/auth/session';
+import { resetWebPluginsForTesting } from '../../src/plugins/loader';
 import { clientLoader, resolveDashboardTransition, shouldRevalidate } from '../../src/routes/dashboard';
 import { requireDashboardAdmin, requireDashboardPermissions, requireDashboardUser } from '../../src/routes/guards';
 import { useAuthStore } from '../../src/stores/auth-store';
@@ -12,6 +13,7 @@ stubLocalStorage();
 
 afterEach(() => {
   useAuthStore.getState().clear();
+  resetWebPluginsForTesting();
   vi.unstubAllGlobals();
 });
 
@@ -20,11 +22,17 @@ test('dashboard navigation refreshes capability fields from auth/me', async () =
     token: 'session',
     user: { id: 2, username: 'alice', isAdmin: false, canViewPermissions: false, canViewUpstreams: false, preferences: { ...defaultUserPreferences } },
   });
-  vi.stubGlobal('fetch', vi.fn(async () => Response.json({
-    user: { id: 2, username: 'alice', isAdmin: false, canViewPermissions: true, canViewUpstreams: true, preferences: { ...defaultUserPreferences } },
-    viaApiKey: false,
-    apiKey: null,
-  })));
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    const pathname = new URL(String(input), 'http://localhost').pathname;
+    if (pathname === '/api/plugins/web-runtime') {
+      return Response.json({ plugins: [] });
+    }
+    return Response.json({
+      user: { id: 2, username: 'alice', isAdmin: false, canViewPermissions: true, canViewUpstreams: true, preferences: { ...defaultUserPreferences } },
+      viaApiKey: false,
+      apiKey: null,
+    });
+  }));
 
   await clientLoader();
   expect(useAuthStore.getState().session?.user.canViewUpstreams).toBe(true);

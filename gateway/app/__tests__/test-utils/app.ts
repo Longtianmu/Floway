@@ -55,10 +55,13 @@ export const buildChatGPTUpstreamRecord = (overrides: Partial<UpstreamRecord> = 
   });
 };
 
+const { app, pluginManager } = createApp();
+
 const harness = createAppTestHarness({
-  app: createApp(),
+  app,
   installDefaultMocks: false,
   onReset: () => {
+    pluginManager.resetForTesting();
     upstreamRegistry.replaceAllForTesting(BUILTIN_UPSTREAM_REGISTRATIONS.map(registration => registration.runtime));
     resetCompiledDataPlaneForTesting();
   },

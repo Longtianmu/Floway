@@ -1,7 +1,7 @@
 import type { OverviewBucket, OverviewBucketId } from './monitoring/bucket-sql.ts';
 import type { QuotaRecord } from './user-quotas/schema.ts';
 import type { AccessPrincipal, AccessRecord, AccessRecordInput } from '@floway-dev/gateway-access-control';
-import type { AgentSetupRepository } from '@floway-dev/gateway-agent-setup';
+import type { AgentSetupRepository } from '@floway-dev/gateway-agent-setup-shared';
 import type {
   AliasSelection,
   AliasTarget,
@@ -720,6 +720,36 @@ export interface UserQuotasRepo {
   deleteAll(): Promise<void>;
 }
 
+export type StoredPluginServerStatus = 'active' | 'incompatible' | 'failed' | 'not-provided';
+
+export interface StoredPluginServerEvaluation {
+  readonly serverStatus: StoredPluginServerStatus | null;
+  readonly serverDiagnosticsJson: string | null;
+  readonly serverCompatFingerprint: string | null;
+}
+
+export interface StoredPluginRecord extends StoredPluginServerEvaluation {
+  readonly id: string;
+  readonly name: string;
+  readonly version: string;
+  readonly sha256: string;
+  readonly archiveKey: string;
+  readonly manifestJson: string;
+  readonly enabled: boolean;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface PluginsRepo {
+  list(): Promise<StoredPluginRecord[]>;
+  getById(id: string): Promise<StoredPluginRecord | null>;
+  insert(record: StoredPluginRecord): Promise<boolean>;
+  update(record: StoredPluginRecord): Promise<boolean>;
+  updateServerEvaluation(id: string, sha256: string, evaluation: StoredPluginServerEvaluation): Promise<boolean>;
+  setEnabled(id: string, enabled: boolean, updatedAt: string): Promise<boolean>;
+  deleteById(id: string): Promise<boolean>;
+}
+
 export interface Repo {
   // Active users, groups and their memberships must share one read snapshot.
   readUserDirectory(): Promise<UserDirectory>;
@@ -749,4 +779,5 @@ export interface Repo {
   expirationSweeps: ExpirationSweepsRepo;
   scheduledMaintenance: ScheduledMaintenanceRepo;
   agentSetup: AgentSetupRepository;
+  plugins: PluginsRepo;
 }

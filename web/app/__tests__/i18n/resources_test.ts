@@ -59,6 +59,7 @@ describe('translation resources', () => {
       'permissions',
       'quotas',
       'backupRestore',
+      'plugins',
       'settings',
     ]);
   });
