@@ -11,13 +11,6 @@ import {
 } from '@floway-dev/gateway-repo';
 import { type AuthedContext, type CtxWithJson, userFromContext } from '@floway-dev/gateway-runtime';
 
-const resetDisplay = (kind: Parameters<typeof quotaResetDisplay>[0], metric: Parameters<typeof quotaResetDisplay>[1]) => {
-  const display = quotaResetDisplay(kind, metric);
-  if (display === null) return null;
-  const { resetThreshold: _resetThreshold, ...label } = display;
-  return label;
-};
-
 export const listUserQuotas = async (c: AuthedContext) => {
   const repo = getRepo();
   const actor = userFromContext(c);
@@ -35,7 +28,7 @@ export const listUserQuotas = async (c: AuthedContext) => {
     const { revision: _revision, observedCycleStart: _observedCycleStart, ...quota } = current;
     const reset = quota.reset.kind === 'upstream' ? quota.reset : null;
     const source = reset === null ? undefined : upstreamsById.get(reset.upstreamId);
-    const display = source && reset !== null ? resetDisplay(source.kind, reset.metric) : null;
+    const display = source && reset !== null ? quotaResetDisplay(source.kind, reset.metric)?.label ?? null : null;
     const reportedReset = source?.enabled && reset !== null && display !== null && quota.resetAvailable
       ? readUpstreamMetricResetAt(source, reset.metric) : null;
     return {
@@ -66,9 +59,10 @@ export const listQuotaResetOptions = async (c: AuthedContext<'/user-quota-reset-
   const upstream = await repo.upstreams.getById(id);
   if (upstream === null) return c.json({ error: 'Upstream not found' }, 404);
   if (!upstream.enabled || metricDisplayResolverForKind(upstream.kind) === undefined) return c.json({ metrics: [] });
-  const metrics = (await repo.upstreamMetrics.listIdentities(id)).flatMap(metric => {
-    const display = resetDisplay(upstream.kind, metric);
-    return display === null ? [] : [{ metric, display }];
+  const metrics = (await repo.upstreamMetrics.latestPerSeries(id, Date.now() + 1)).flatMap(({ name, labels }) => {
+    const metric = { name, labels };
+    const display = quotaResetDisplay(upstream.kind, metric);
+    return display === null ? [] : [{ metric, display: display.label }];
   });
   return c.json({ metrics });
 };

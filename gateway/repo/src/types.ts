@@ -32,7 +32,6 @@ import type {
   ModelPrefixConfig,
   UpstreamKind,
   UpstreamMetricIdentity,
-  UpstreamMetricResetThreshold,
   UpstreamModel,
   UpstreamModelConfig,
   UpstreamRecord,
@@ -279,8 +278,6 @@ export interface UsageRepo {
   record(record: UsageRecord, settlement?: UsageSettlement): Promise<void>;
   query(opts: { keyIds?: readonly string[]; start: string; end: string }): Promise<UsageRecord[]>;
   queryQuotaUsage(window: QuotaUsageWindow): Promise<UsageCharge & { partialHistory: boolean }>;
-  // Null if any recorded consumption in these UTC hours is missing its cost.
-  queryUpstreamCost(upstreamId: string, start: string, end: string): Promise<DecimalString | null>;
   queryOverview(opts: UsageOverviewQueryOptions): Promise<UsageOverviewResult[]>;
   listAll(): Promise<UsageRecord[]>;
   listSettlements(): Promise<UsageSettlement[]>;
@@ -701,10 +698,13 @@ export interface UpstreamMetricsRepo {
   // The latest sample of each series in every `step`-wide bucket counted from
   // `start`, which is Prometheus's range-query semantics for gauges.
   query(upstreamId: string, start: number, end: number, step: number): Promise<UpstreamMetricRecord[]>;
-  latestSample(upstreamId: string, identity: UpstreamMetricIdentity, start: number, end: number): Promise<Pick<UpstreamMetricRecord, 'timestamp' | 'value'> | null>;
-  listIdentities(upstreamId: string, before?: number): Promise<UpstreamMetricIdentity[]>;
-  queryResetStarts(upstreamId: string, identity: UpstreamMetricIdentity, threshold: UpstreamMetricResetThreshold, before: number): Promise<number[]>;
-  latestReset(upstreamId: string, identity: UpstreamMetricIdentity, threshold: UpstreamMetricResetThreshold, after: number, through: number): Promise<number | null>;
+  latestPerSeries(upstreamId: string, before: number): Promise<UpstreamMetricRecord[]>;
+  // Refills in [from, before). An inclusive cursor defaults to ascending order,
+  // while quota checks request the newest refill since the observed cycle.
+  resetStarts(
+    upstreamId: string, identity: UpstreamMetricIdentity, full: 0 | 100 | UpstreamMetricIdentity,
+    before: number, from: number | undefined, limit: number, order?: 'asc' | 'desc',
+  ): Promise<number[]>;
 }
 
 export type QuotaRevision = QuotaRecord & { revision: string };

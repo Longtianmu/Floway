@@ -51,6 +51,7 @@ export const resolveUpstreamMetricDisplay = ({ name, labels }: UpstreamMetricIde
   }
   const named = quota === 'seven_day_sonnet' ? 'Sonnet' : quota === 'seven_day_opus' ? 'Opus' : null;
   return quotaPercentDisplay(options, 'used', {
+    ...((quota === 'five_hour' || quota === 'seven_day' || named !== null) && { resetAt: 0 }),
     name: quota,
     labelKey: named === null
       ? options.quotaDisplay === 'used' ? 'monitoring.upstreams.series.usage' : 'monitoring.upstreams.series.remaining'
@@ -58,8 +59,6 @@ export const resolveUpstreamMetricDisplay = ({ name, labels }: UpstreamMetricIde
     ...(named === null ? {} : { labelValues: { name: named } }),
     axisPriority: upstreamMetricAxisPriority.subscriptionQuota,
     windowSeconds: quota === 'five_hour' ? 18_000 : 604_800,
-    tracksResets: quota === 'five_hour' || quota === 'seven_day' || named !== null,
-    ...(quota === 'five_hour' || quota === 'seven_day' ? { quotaCostScope: 'upstream' } : {}),
     emptyValue: null,
     form: 'area',
   });

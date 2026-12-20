@@ -21,13 +21,7 @@ export const upstreamMetricAxisPriority = {
   unknown: 0,
 } as const;
 
-export type UpstreamMetricResetThreshold =
-  | { direction: 'used'; full: number }
-  | { direction: 'remaining'; full: number | UpstreamMetricIdentity };
-
 export interface UpstreamMetricDisplay {
-  resetThreshold?: UpstreamMetricResetThreshold;
-  quotaCostScope?: 'upstream';
   name: string;
   // Open i18n key resolved and validated by the dashboard catalogue, or null
   // when `name` is raw data rather than prose.
@@ -38,6 +32,8 @@ export interface UpstreamMetricDisplay {
   windowSeconds: number | null;
   emptyValue: number | null;
   form: 'line' | 'area';
+  /** Stored value or simultaneous allowance observation that marks a full window. */
+  resetAt?: 0 | 100 | UpstreamMetricIdentity;
   toDisplayValue: (storedValue: number) => number;
 }
 
@@ -70,10 +66,9 @@ export interface GroupedUpstreamMetricSamples {
 export const quotaPercentDisplay = (
   options: UpstreamMetricDisplayOptions,
   storedDirection: QuotaDisplay,
-  { tracksResets = true, ...display }: Omit<UpstreamMetricDisplay, 'toDisplayValue' | 'unit' | 'resetThreshold'> & { tracksResets?: boolean },
+  display: Omit<UpstreamMetricDisplay, 'toDisplayValue' | 'unit'>,
 ): UpstreamMetricDisplay => ({
   ...display,
-  ...(tracksResets && { resetThreshold: { direction: storedDirection, full: storedDirection === 'used' ? 0 : 100 } }),
   unit: 'percent',
   toDisplayValue: value => options.quotaDisplay === storedDirection ? value : 100 - value,
 });

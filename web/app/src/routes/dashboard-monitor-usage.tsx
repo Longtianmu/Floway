@@ -2,16 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import type { GlobalError } from '../api/client';
-import { CycleQuota } from '../components/monitoring/cycle-quota';
-import { dashboardChartBuckets, sameDashboardRange } from '../components/monitoring/dashboard-time';
+import { dashboardChartBuckets, isResetRange, sameDashboardRange } from '../components/monitoring/dashboard-time';
 import { MonitoringFilterFields } from '../components/monitoring/dimension-controls';
 import { MonitoringDisplayOptionsMenu } from '../components/monitoring/display-options-menu';
 import { changeMonitoringFilter, changeMonitoringGroupBy, scopeMonitoringIdentity } from '../components/monitoring/filter-state';
+import { useResetUpstreamId } from '../components/monitoring/reset-cycle-picker';
 import { MonitoringTimeRange } from '../components/monitoring/time-range';
 import { useMonitoringPolling } from '../components/monitoring/use-poll';
 import { SEARCH_BACKEND_LABEL_KEYS } from '../components/search/backend';
 import { UsageChartSection } from '../components/usage/chart-section';
-import { createUsageOverviewLoader, loadUsagePageData, type UsageOverviewLoader } from '../components/usage/data';
+import { createUsageOverviewLoader, loadUsagePageData, singleUsageUpstream, type UsageOverviewLoader } from '../components/usage/data';
 import { usageDimensions } from '../components/usage/dimensions';
 import { UsageGrouping } from '../components/usage/grouping';
 import { buildSearchChart } from '../components/usage/plot';
@@ -27,7 +27,7 @@ import { useLocale } from '@floway-dev/web-i18n';
 import { formatCount, useEntryRewrite } from '@floway-dev/web-lib';
 import { PageHeader, EmptyStateLine, OutcomeMessageBar, PANEL_STACK_CLASS, Panel, ResourceListActions, useRefreshOnChange } from '@floway-dev/web-ui';
 
-type LoaderData = Awaited<ReturnType<typeof loadUsagePageData>> & {
+type LoaderData = Omit<Awaited<ReturnType<typeof loadUsagePageData>>, 'range'> & {
   currentUserId: string;
   loadOverview: UsageOverviewLoader;
   loadedAt: number;
@@ -44,13 +44,13 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs): Promise
   });
   const loadedAt = Date.now();
   const loadOverview = createUsageOverviewLoader();
-  const data = await loadUsagePageData(loadOverview, String(user.id), parsed.range, scoped.groupBy, scoped.filters, loadedAt, request.signal);
+  const { range, ...data } = await loadUsagePageData(loadOverview, String(user.id), parsed.range, scoped.groupBy, scoped.filters, loadedAt, request.signal);
   return {
     ...data,
     loadOverview,
     currentUserId: String(user.id),
     loadedAt,
-    state: { ...parsed, ...scoped, range: data.range },
+    state: { ...parsed, ...scoped, range },
   };
 }
 
@@ -69,7 +69,6 @@ export default function DashboardMonitorUsage({ loaderData }: Route.ComponentPro
   const [usage, setUsage] = useState(loaderData.usage);
   const [search, setSearch] = useState(loaderData.search);
   const [upstreams, setUpstreams] = useState(loaderData.upstreams);
-  const [resetCycles, setResetCycles] = useState(loaderData.resetCycles);
   const [metric, setMetric] = useState<UsageMetric>(initialState.metric);
   const [hiddenSeries, setHiddenSeries] = useState<Set<string>>(() => new Set(initialState.hidden));
   const [hiddenSearch, setHiddenSearch] = useState<Set<string>>(() => new Set(initialState.hiddenSearch));
@@ -95,7 +94,6 @@ export default function DashboardMonitorUsage({ loaderData }: Route.ComponentPro
     visibleUserIdsRef.current = next.usage.visibleUserIds;
     setSearch(next.search);
     setUpstreams(next.upstreams);
-    setResetCycles(next.resetCycles);
     setError(next.error);
     return next.range === query.range ? true : { ...query, range: next.range };
   }, [loaderData.loadOverview, loaderData.currentUserId, query]);
@@ -110,6 +108,7 @@ export default function DashboardMonitorUsage({ loaderData }: Route.ComponentPro
     setQuery,
     onQueryCommit,
   );
+  const resetUpstreamId = useResetUpstreamId(singleUsageUpstream(loadedQuery.filters), loadedQuery.range);
   const [editingRange, setEditingRange] = useState(false);
   const refreshingRef = useRef(refreshing);
   useEffect(() => {
@@ -148,7 +147,7 @@ export default function DashboardMonitorUsage({ loaderData }: Route.ComponentPro
   );
   // Recorded search traffic stays visible after the operator turns search off.
   // A failed fetch does not establish that there was no search traffic.
-  const showSearch = searchChart === null || searchChart.entries.length > 0 || (searchChart.other?.members.length ?? 0) > 0;
+  const showSearch = !isResetRange(loadedQuery.range) && (searchChart === null || searchChart.entries.length > 0 || (searchChart.other?.members.length ?? 0) > 0);
 
   const changeGroupBy = (next: UsageGroupBy) => {
     if (next === query.groupBy) return;
@@ -177,10 +176,9 @@ export default function DashboardMonitorUsage({ loaderData }: Route.ComponentPro
     {error && <OutcomeMessageBar onDismiss={() => setError(null)}>{error.message}</OutcomeMessageBar>}
 
     <Panel className={`${PANEL_STACK_CLASS} min-w-0`}>
-      <CycleQuota range={loadedQuery.range} quota={resetCycles?.quota} />
       <div className="flex items-end gap-3 min-w-0 flex-wrap">
         {availableDimensions && <UsageGrouping disabled={refreshing} dimensions={availableDimensions} groupBy={loadedQuery.groupBy} onChange={changeGroupBy} />}
-        <div className="ml-auto flex-none">
+        <div className="ml-auto flex-none max-w-full">
           <MonitoringTimeRange
             addressOf={range => addressOf({ range })}
             ariaLabel={t('monitoring.usage.range.label')}
@@ -188,7 +186,7 @@ export default function DashboardMonitorUsage({ loaderData }: Route.ComponentPro
             onChange={changeRange}
             onEditingChange={setEditingRange}
             range={loadedQuery.range}
-            resetCycles={resetCycles}
+            resetUpstreamId={resetUpstreamId}
           />
         </div>
       </div>

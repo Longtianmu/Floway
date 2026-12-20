@@ -62,7 +62,6 @@ import type {
 } from './types.ts';
 import { SqlUpstreamMetricsRepo } from './upstreams/metrics-sql.ts';
 import { SqlUpstreamModelsRepo, SqlUpstreamRepo } from './upstreams/models-sql.ts';
-import { querySqlUpstreamCost } from './usage-cost-sql.ts';
 import { SqlUserQuotasRepo } from './user-quotas-sql.ts';
 import {
   accessScopeDepth,
@@ -905,10 +904,6 @@ class SqlUsageRepo implements UsageRepo {
 
   queryQuotaUsage(window: QuotaUsageWindow) {
     return querySqlQuotaUsage(this.db, window);
-  }
-
-  queryUpstreamCost(upstreamId: string, start: string, end: string) {
-    return querySqlUpstreamCost(this.db, upstreamId, start, end);
   }
 
   async listAll(): Promise<UsageRecord[]> {

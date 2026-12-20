@@ -19,14 +19,13 @@ export const resolveUpstreamMetricDisplay = ({ name, labels }: UpstreamMetricIde
   if (name === 'quota.remaining_percent' && typeof labels.window === 'string') {
     const session = labels.window === 'session';
     return quotaPercentDisplay(options, 'remaining', {
+      ...((session || labels.window === 'weekly') && { resetAt: 100 }),
       name: labels.window,
       labelKey: session
         ? options.quotaDisplay === 'used' ? 'monitoring.upstreams.series.sessionUsage' : 'monitoring.upstreams.series.sessionRemaining'
         : options.quotaDisplay === 'used' ? 'monitoring.upstreams.series.usage' : 'monitoring.upstreams.series.remaining',
       axisPriority: upstreamMetricAxisPriority.subscriptionQuota,
       windowSeconds: session ? null : 604_800,
-      tracksResets: session || labels.window === 'weekly',
-      ...(session || labels.window === 'weekly' ? { quotaCostScope: 'upstream' } : {}),
       emptyValue: null,
       form: 'area',
     });
@@ -55,7 +54,7 @@ export const resolveUpstreamMetricDisplay = ({ name, labels }: UpstreamMetricIde
   return {
     name: metricName, labelKey, unit: 'usd', axisPriority, windowSeconds: null,
     emptyValue: balance && labels.source === 'purchased' ? 0 : null, form: balance || allowance ? 'line' : 'area',
-    ...(balance && labels.source === 'included' && { resetThreshold: { direction: 'remaining', full: { name: 'allowance.usd', labels: { source: 'included' } } } }),
+    ...(balance && labels.source === 'included' && { resetAt: { name: 'allowance.usd', labels } }),
     toDisplayValue: value => value,
   };
 };

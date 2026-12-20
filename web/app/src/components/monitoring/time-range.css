@@ -1,4 +1,5 @@
-/* Keep the caption slot reserved while allowing the selector to wrap. */
+/* Keep the caption row reserved. The selector supplies its own line height
+   and can wrap inside the available width. */
 .floway-monitoring-range {
   display: grid;
   justify-items: end;
@@ -6,11 +7,6 @@
   width: max-content;
   max-width: 100%;
   min-width: 0;
-}
-
-.floway-monitoring-range > [role="radiogroup"] {
-  flex-wrap: wrap;
-  justify-content: flex-end;
 }
 
 .floway-monitoring-range-caption {
@@ -35,9 +31,13 @@
   cursor: pointer;
 }
 
-/* The cycle flyout uses the same width as the dashboard's confirmation flyouts. */
-.floway-reset-cycle-surface { display: flex; flex-direction: column; width: min(320px, calc(100vw - 32px)); }
-/* ComboBox's focus rectangle sits farther out than SelectorBar's stroke.
-   https://github.com/microsoft/microsoft-ui-xaml/blob/188f602b27cdb47572b28c380e9c087b02e1ccee/controls/dev/ComboBox/ComboBox_themeresources.xaml#L570 */
-.floway-reset-cycle-scroller { margin: calc(-1 * var(--winui-focus-visual-outset)); min-height: 0; }
-.floway-reset-cycle-scroll-content { padding: var(--winui-focus-visual-outset); }
+.floway-monitoring-range > [role="radiogroup"] {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.floway-reset-cycle-surface {
+  width: min(320px, calc(100vw - 2 * var(--floway-panel-inset)));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}

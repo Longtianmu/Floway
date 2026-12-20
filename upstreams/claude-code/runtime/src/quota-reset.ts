@@ -10,7 +10,7 @@ const probeWindow = (data: unknown, label: string): object | null => {
 
 export const readClaudeCodeMetricResetAt = (record: UpstreamRecord, metric: UpstreamMetricIdentity): string | null => {
   const label = metric.labels.quota;
-  if (typeof label !== 'string' || resolveUpstreamMetricDisplay(metric, { quotaDisplay: 'remaining' })?.resetThreshold === undefined) return null;
+  if (typeof label !== 'string' || resolveUpstreamMetricDisplay(metric, { quotaDisplay: 'remaining' })?.resetAt === undefined) return null;
   assertClaudeCodeUpstreamRecord(record);
   const accountUuid = record.config.accounts[0].accountUuid;
   const account = readClaudeCodeUpstreamState(record.state).accounts.find(credential => credential.accountUuid === accountUuid);

@@ -98,7 +98,7 @@ describe('user quota accounting', () => {
     ...createMockUpstreamRegistration(),
     resolveUpstreamMetricDisplay: identity => ({
       name: identity.name, unit: 'percent', axisPriority: 100, labelKey: null, form: 'line', emptyValue: null,
-      windowSeconds: 18_000, resetThreshold: { direction: 'used', full: 0 }, toDisplayValue: value => value,
+      windowSeconds: 18_000, resetAt: 0, toDisplayValue: value => value,
     }),
   }], async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -136,7 +136,11 @@ describe('user quota accounting', () => {
     await recordSpend(repo, 'not-the-clock-upstream', 300_000, '5', false);
     expect(await readQuotaPeriod(repo, saved, Date.now())).toMatchObject({ startsAt: 181_000, spentUsd: '0.6', partialHistory: true });
     await recordSpend(repo, 'not-the-clock-upstream', 301_000, '0.4');
+    await observe(Date.now() + 1, 0);
     expect(await hasQuotaCapacity(repo, 1, 'not-the-clock-upstream')).toBe(false);
+    vi.setSystemTime(Date.now() + 1);
+    expect(await hasQuotaCapacity(repo, 1, 'not-the-clock-upstream')).toBe(true);
+    expect((await repo.userQuotas.get(quota.id))?.observedCycleStart).toBe(Date.now());
   }));
 
   it.each([

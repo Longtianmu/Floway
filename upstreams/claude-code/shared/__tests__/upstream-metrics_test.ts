@@ -33,8 +33,9 @@ it('scales header fractions in decimal so they equal the OAuth percentages', () 
 it('describes refill thresholds for the five-hour and weekly limits, independently of display preference', () => {
   const display = (quota: string, quotaDisplay: 'used' | 'remaining') =>
     resolveUpstreamMetricDisplay({ name: 'quota.utilization', labels: { quota } }, { quotaDisplay });
-  expect(display('five_hour', 'used')).toMatchObject({ windowSeconds: 18_000, resetThreshold: { direction: 'used', full: 0 } });
-  expect(display('seven_day', 'remaining')).toMatchObject({ windowSeconds: 604_800, resetThreshold: { direction: 'used', full: 0 } });
-  expect(display('extra_usage', 'remaining')?.resetThreshold).toBeUndefined();
-  expect(display('unknown', 'remaining')?.resetThreshold).toBeUndefined();
+  expect(display('five_hour', 'used')).toMatchObject({ windowSeconds: 18_000, resetAt: 0 });
+  expect(display('seven_day', 'remaining')).toMatchObject({ windowSeconds: 604_800, resetAt: 0 });
+  expect(display('seven_day_sonnet', 'remaining')?.resetAt).toBe(0);
+  expect(display('extra_usage', 'remaining')?.resetAt).toBeUndefined();
+  expect(display('unknown', 'remaining')?.resetAt).toBeUndefined();
 });

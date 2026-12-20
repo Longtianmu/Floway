@@ -86,7 +86,6 @@ import type {
   UsersRepo,
 } from '../src/types.ts';
 import { serializeStoredState } from '../src/upstreams/json.ts';
-import { sumUsageCostTerms } from '../src/usage-cost-sql.ts';
 import { MemoryUserQuotasRepo } from './memory-user-quotas.ts';
 import { partitionMonitoringOverviewRecords } from './monitoring-overview-oracle.ts';
 import { aggregatePerformanceForDisplay, aggregatePerformanceSlice } from './performance-overview-oracle.ts';
@@ -152,8 +151,6 @@ import {
   normalizeUpstreamMetricIdentity,
   UpstreamGoneError,
   upstreamMetricIdentityKey,
-  type UpstreamMetricIdentity,
-  type UpstreamMetricResetThreshold,
   type UpstreamModel,
   type UpstreamModelConfig,
   type UpstreamRecord,
@@ -784,13 +781,6 @@ class MemoryUsageRepo implements UsageRepo {
         .map(r => this.toRecord(r))
         .sort((a, b) => a.hour.localeCompare(b.hour)),
     );
-  }
-
-  queryUpstreamCost(upstreamId: string, start: string, end: string) {
-    const buckets = [...this.store.values()].filter(record => record.upstream === upstreamId && record.hour >= start && record.hour < end);
-    if (buckets.some(record => record.requests > 0 && record.metrics.size === 0)) return Promise.resolve(null);
-    return Promise.resolve(sumUsageCostTerms(buckets.flatMap(bucket =>
-      [...bucket.metrics.values()].map(row => ({ ...row, occurrences: 1 })))));
   }
 
   async queryQuotaUsage(window: QuotaUsageWindow) {
@@ -2528,22 +2518,6 @@ class MemoryAgentSetupRepo implements AgentSetupRepository {
 
 export class InMemoryRepo implements Repo {
   private upstreamMetricRecords: import('@floway-dev/gateway-contracts').UpstreamMetricRecord[] = [];
-
-  private upstreamResetStarts(upstreamId: string, identity: UpstreamMetricIdentity, threshold: UpstreamMetricResetThreshold, includes: (timestamp: number) => boolean): number[] {
-    const series = (key: string) => this.upstreamMetricRecords.filter(row =>
-      row.upstreamId === upstreamId && includes(row.timestamp) && upstreamMetricIdentityKey(row) === key);
-    const allowance = typeof threshold.full === 'number' ? null : new Map(series(upstreamMetricIdentityKey(threshold.full))
-      .filter(row => row.value > 0).map(row => [row.timestamp, row.value]));
-    const samples = series(upstreamMetricIdentityKey(identity)).toSorted((a, b) => a.timestamp - b.timestamp)
-      .map(row => ({ ...row, full: typeof threshold.full === 'number' ? threshold.full : allowance?.get(row.timestamp) }));
-    return samples.flatMap((sample, index) => {
-      const previous = samples[index - 1];
-      return sample.value === sample.full && previous?.full !== undefined
-        && (threshold.direction === 'used' ? previous.value > previous.full : previous.value < previous.full)
-        && (allowance === null || sample.value > previous.value) ? [sample.timestamp] : [];
-    }).reverse();
-  }
-
   upstreamMetrics: import('../src/types.ts').UpstreamMetricsRepo = {
     listAll: async () => this.upstreamMetricRecords.toSorted((a, b) => a.timestamp - b.timestamp || a.upstreamId.localeCompare(b.upstreamId) || upstreamMetricIdentityKey(a).localeCompare(upstreamMetricIdentityKey(b))),
     set: async record => {
@@ -2569,20 +2543,26 @@ export class InMemoryRepo implements Repo {
       }
       return [...latest.values()].toSorted((a, b) => a.timestamp - b.timestamp);
     },
-    listIdentities: async (upstreamId, before) => [...new Map(this.upstreamMetricRecords
-      .filter(row => row.upstreamId === upstreamId && (before === undefined || row.timestamp < before))
-      .map(({ name, labels }) => [upstreamMetricIdentityKey({ name, labels }), { name, labels }] as const))
-      .entries()].toSorted(([a], [b]) => a.localeCompare(b)).map(([, identity]) => identity),
-    latestSample: async (upstreamId, identity, start, end) => {
-      const key = upstreamMetricIdentityKey(identity);
-      const sample = this.upstreamMetricRecords.filter(record => record.upstreamId === upstreamId && upstreamMetricIdentityKey(record) === key
-        && record.timestamp >= start && record.timestamp < end).toSorted((a, b) => b.timestamp - a.timestamp)[0];
-      return sample === undefined ? null : { timestamp: sample.timestamp, value: sample.value };
+    latestPerSeries: async (upstreamId, before) => {
+      const rows = (await this.upstreamMetrics.listAll()).filter(row => row.upstreamId === upstreamId && row.timestamp < before);
+      const latest = new Map(rows.map(row => [upstreamMetricIdentityKey(row), row]));
+      return [...latest.values()].sort((a, b) => upstreamMetricIdentityKey(a).localeCompare(upstreamMetricIdentityKey(b)));
     },
-    queryResetStarts: async (upstreamId, identity, threshold, before) =>
-      this.upstreamResetStarts(upstreamId, identity, threshold, timestamp => timestamp < before),
-    latestReset: async (upstreamId, identity, threshold, after, through) =>
-      this.upstreamResetStarts(upstreamId, identity, threshold, timestamp => timestamp <= through).find(timestamp => timestamp > after) ?? null,
+    resetStarts: async (upstreamId, identity, full, before, from, limit, order = from === undefined ? 'desc' : 'asc') => {
+      const rows = (await this.upstreamMetrics.listAll()).filter(row => row.upstreamId === upstreamId && row.timestamp < before);
+      const series = (key: string) => rows.filter(row => upstreamMetricIdentityKey(row) === key);
+      const caps = typeof full === 'number' ? null : new Map(series(upstreamMetricIdentityKey(full)).map(row => [row.timestamp, row.value]));
+      const starts = series(upstreamMetricIdentityKey(identity)).filter((sample, index, samples) => {
+        const prior = samples[index - 1];
+        if (!prior || (from !== undefined && sample.timestamp < from)) return false;
+        if (full === 0) return sample.value === 0 && prior.value > 0;
+        if (full === 100) return sample.value === 100 && prior.value < 100;
+        const oldCap = caps?.get(prior.timestamp);
+        return oldCap !== undefined && oldCap > 0 && prior.value < oldCap && sample.value > prior.value
+          && sample.value > 0 && sample.value === caps?.get(sample.timestamp);
+      });
+      return (order === 'desc' ? starts.reverse() : starts).slice(0, limit).map(row => row.timestamp);
+    },
   };
   userQuotas: MemoryUserQuotasRepo;
   apiKeys: ApiKeyRepo;

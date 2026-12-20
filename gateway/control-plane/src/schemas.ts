@@ -32,6 +32,7 @@ import {
   SUPPORTED_LANGUAGES,
   type MetricsBucketGranularity,
   tokenUsageUnattributedUserId,
+  upstreamMetricIdentitySchema,
 } from '@floway-dev/gateway-contracts';
 import {
   chatSchema,
@@ -584,9 +585,17 @@ export const upstreamMetricsQuery = z.object({
   step: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().positive()),
 }).refine(query => query.end > query.start, { message: 'Metrics interval end must be later than start' });
 
-export const upstreamResetCyclesQuery = z.object({
+export const upstreamMetricSeriesQuery = z.object({
   upstream_id: z.string().min(1),
-  before: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().positive()),
-  cycle_metric: z.string().min(1).optional(),
-  cycle_start: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().nonnegative()).optional(),
-}).refine(query => query.cycle_start === undefined || query.cycle_metric !== undefined, { message: 'A cycle start requires a metric identity' });
+  before: z.string().regex(/^\d+$/).transform(Number).pipe(z.int().positive()).exactOptional(),
+});
+
+export const upstreamMetricResetsBody = z.object({
+  upstream_id: z.string().min(1),
+  kind: z.string().regex(UPSTREAM_KIND_PATTERN, 'Invalid upstream kind').exactOptional(),
+  view: z.enum(['history', 'cycle']).exactOptional(),
+  metric: upstreamMetricIdentitySchema,
+  full: z.union([z.literal(0), z.literal(100), upstreamMetricIdentitySchema]),
+  before: z.int().positive(),
+  from: z.int().nonnegative().exactOptional(),
+}).refine(({ from, before }) => from === undefined || from < before, { message: 'Invalid reset interval' });

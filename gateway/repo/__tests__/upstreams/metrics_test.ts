@@ -39,25 +39,6 @@ for (const [name, create] of [
       expect(records.filter(record => record.upstreamId === 'up-1' && record.name === 'quota.remaining' && record.labels.quota === 'premium_interactions')).toEqual([point(1_000, 20), point(80_000, 25), point(121_000, 30)]);
     });
 
-    it('requires an actual refill for reset metrics backed by an absolute allowance', async () => {
-      const repo = (await create()).upstreamMetrics;
-      const remaining = { name: 'quota.remaining', labels: { quota: 'premium_interactions' } };
-      const allowance = { ...remaining, name: 'quota.entitlement' };
-      const observe = async (timestamp: number, balance: number, total: number) => {
-        await repo.record(point(timestamp, balance, remaining));
-        await repo.record(point(timestamp, total, allowance));
-      };
-      await observe(1_000, 20, 100);
-      await observe(61_000, 20, 20);
-      await observe(121_000, 10, 20);
-      await observe(181_000, 30, 30);
-      await observe(241_000, 30, 30);
-      const threshold = { direction: 'remaining' as const, full: allowance };
-      expect(await repo.latestReset('up-1', remaining, threshold, 0, 120_000)).toBeNull();
-      expect(await repo.latestReset('up-1', remaining, threshold, 121_000, 300_000)).toBe(181_000);
-      expect(await repo.latestReset('up-1', remaining, threshold, 181_000, 300_000)).toBeNull();
-    });
-
     it('downsamples each series to its latest sample per step counted from the interval start', async () => {
       const repo = (await create()).upstreamMetrics;
       const other = { name: 'quota.remaining', labels: { quota: 'chat' } };
@@ -69,40 +50,31 @@ for (const [name, create] of [
       expect(await repo.query('up-1', 10_000, 320_000, 120_000)).toEqual([
         point(70_000, 2), point(100_000, 7, other), point(190_000, 4), point(200_000, 8, other), point(310_000, 6),
       ]);
+      await repo.record({ ...point(220_000, 90, other), upstreamId: 'up-2' });
+      expect(await repo.latestPerSeries('up-1', 250_000)).toEqual([point(200_000, 8, other), point(190_000, 4)]);
     });
 
-    it('finds every observed refill after depletion, independent of adjacent and future samples', async () => {
+    it('ignores initial and repeated full readings and checks the previous sample across a cursor', async () => {
       const repo = (await create()).upstreamMetrics;
-      const identity = { name: 'quota.utilization', labels: { quota: 'five_hour' } };
-      const other = { name: 'quota.remaining_percent', labels: { window: 'weekly' } };
-      const before = 600_000;
-      for (const [minute, value] of [[0, 0], [1, 10], [2, 0], [3, 0], [4, 70], [5, 5], [6, 0], [7, 40], [8, 0], [9, 20], [10, 0]] as const) {
-        await repo.record(point(minute * 60_000, value, identity));
-      }
-      await repo.record(point(61_000, 25, other));
-      await repo.record(point(541_000, 100, other));
-      await repo.record({ ...point(540_000, 0, identity), upstreamId: 'up-2' });
-      await repo.record(point(before, 25, { name: 'future', labels: {} }));
-      const threshold = { direction: 'used', full: 0 } as const;
-      expect(await repo.listIdentities('up-1', before)).toEqual([other, identity]);
-      expect(await repo.listIdentities('up-1')).toContainEqual({ name: 'future', labels: {} });
-      expect(await repo.queryResetStarts('up-1', identity, threshold, before)).toEqual([480_000, 360_000, 120_000]);
-      expect(await repo.queryResetStarts('up-1', other, { direction: 'remaining', full: 100 }, before)).toEqual([541_000]);
-      expect(await repo.queryResetStarts('up-1', identity, threshold, 480_000)).toEqual([360_000, 120_000]);
-      expect(await repo.latestReset('up-1', identity, threshold, 360_000, 480_000)).toBe(480_000);
-      expect(await repo.latestReset('up-1', identity, threshold, 480_000, 480_000)).toBeNull();
+      const percent = { name: 'percent', labels: {} };
+      const values = [0, 20, 0, 0, 100, 100, 0, 100, 0, 100];
+      for (const [i, value] of values.entries()) await repo.record(point(i * 60_000, value, percent));
+      expect(await repo.resetStarts('up-1', percent, 0, 480_000, undefined, 4)).toEqual([360_000, 120_000]);
+      expect(await repo.resetStarts('up-1', percent, 100, 600_000, 240_000, 2)).toEqual([240_000, 420_000]);
+      expect(await repo.resetStarts('up-1', percent, 0, 480_001, 120_001, 1, 'desc')).toEqual([480_000]);
+      expect(await repo.resetStarts('up-1', percent, 0, 540_001, 480_001, 1, 'desc')).toEqual([]);
     });
 
-    it('requires a contemporaneous positive allowance and an actual refill for absolute balances', async () => {
+    it('requires a rising balance and simultaneous allowance samples for an absolute refill', async () => {
       const repo = (await create()).upstreamMetrics;
-      const balance = { name: 'quota.remaining', labels: { quota: 'premium_interactions' } };
-      const allowance = { name: 'quota.entitlement', labels: balance.labels };
-      for (const [index, [remaining, full]] of ([[40, 100], [40, 40], [20, null], [100, 100], [70, 100], [100, 100], [0, 0]] as const).entries()) {
-        const time = index * 60_000;
-        await repo.record(point(time, remaining, balance));
-        if (full !== null) await repo.record(point(time, full, allowance));
+      const balance = { name: 'balance', labels: {} };
+      const cap = { name: 'cap', labels: {} };
+      for (const [i, [amount, limit]] of [[40, 100], [40, 40], [20, 100], [100, 100], [50, 100], [100, 100], [10, 20], [30, 30], [30, 30]].entries()) {
+        await repo.record(point(i * 60_000, amount, balance));
+        await repo.record(point(i * 60_000 + (i === 2 ? 1 : 0), limit, cap));
       }
-      expect(await repo.queryResetStarts('up-1', balance, { direction: 'remaining', full: allowance }, 600_000)).toEqual([300_000]);
+      expect(await repo.resetStarts('up-1', balance, cap, 600_000, undefined, 4)).toEqual([420_000, 300_000]);
+      expect(await repo.resetStarts('up-1', balance, cap, 420_001, 360_001, 1, 'desc')).toEqual([420_000]);
     });
   });
 }

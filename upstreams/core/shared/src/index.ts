@@ -109,7 +109,6 @@ export {
   type UpstreamMetricDisplay,
   type UpstreamMetricDisplayOptions,
   type UpstreamMetricDisplaySeries,
-  type UpstreamMetricResetThreshold,
   type UpstreamMetricSample,
   type UpstreamMetricUnit,
 } from './metrics/display.ts';

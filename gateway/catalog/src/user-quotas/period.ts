@@ -3,19 +3,19 @@ import { compareDecimalStrings } from '@floway-dev/pricing';
 import { upstreamRegistry, type UpstreamKind, type UpstreamMetricIdentity, type UpstreamRecord } from '@floway-dev/upstream';
 
 export const metricDisplayResolverForKind = (kind: UpstreamKind) =>
-  upstreamRegistry.get(kind).resolveUpstreamMetricDisplay;
+  upstreamRegistry.find(kind)?.resolveUpstreamMetricDisplay;
 
 export const readUpstreamMetricResetAt = (record: UpstreamRecord, metric: UpstreamMetricIdentity): number | null => {
-  const reported = upstreamRegistry.get(record.kind).readUpstreamMetricResetAt?.(record, metric);
+  const reported = upstreamRegistry.find(record.kind)?.readUpstreamMetricResetAt?.(record, metric);
   const instant = typeof reported === 'string' ? Date.parse(reported) : NaN;
   return Number.isFinite(instant) ? instant : null;
 };
 
 export const quotaResetDisplay = (kind: UpstreamKind, metric: UpstreamMetricIdentity) => {
   const display = metricDisplayResolverForKind(kind)?.(metric, { quotaDisplay: 'remaining' });
-  if (display?.resetThreshold === undefined) return null;
-  const { name, labelKey, labelValues, windowSeconds, resetThreshold } = display;
-  return { name, labelKey, ...(labelValues === undefined ? {} : { labelValues }), windowSeconds, resetThreshold };
+  if (display?.resetAt === undefined) return null;
+  const { name, labelKey, labelValues, windowSeconds, resetAt } = display;
+  return { resetAt, label: { name, labelKey, ...(labelValues === undefined ? {} : { labelValues }), windowSeconds } };
 };
 
 const naturalPeriod = (kind: 'day' | 'week' | 'month', now: number) => {
@@ -40,9 +40,11 @@ export const currentQuota = async <T extends QuotaRecord>(repo: Repo, quota: T, 
     const display = upstream === null ? null : quotaResetDisplay(upstream.kind, reset.metric);
     resetAvailable = display !== null && upstream?.enabled === true;
     if (display !== null && (observedCycleStart ?? -1) < now) {
-      observedCycleStart = await repo.upstreamMetrics.latestReset(
-        reset.upstreamId, reset.metric, display.resetThreshold, observedCycleStart ?? -1, now,
-      ) ?? observedCycleStart;
+      // Include observations through now, skipping the already committed refill.
+      const [latest] = await repo.upstreamMetrics.resetStarts(
+        reset.upstreamId, reset.metric, display.resetAt, now + 1, (observedCycleStart ?? -1) + 1, 1, 'desc',
+      );
+      observedCycleStart = latest ?? observedCycleStart;
     }
     alignedStart = observedCycleStart;
   } else if (reset.kind !== 'manual') {

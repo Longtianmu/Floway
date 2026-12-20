@@ -1,7 +1,7 @@
 import type { UpstreamMetricsRepo } from '../types.ts';
 import type { UpstreamMetricRecord } from '@floway-dev/gateway-contracts';
 import type { SqlDatabase } from '@floway-dev/platform';
-import { normalizeUpstreamMetricIdentity, type UpstreamMetricIdentity, type UpstreamMetricLabels, type UpstreamMetricResetThreshold } from '@floway-dev/upstream-shared';
+import { normalizeUpstreamMetricIdentity, type UpstreamMetricIdentity, type UpstreamMetricLabels } from '@floway-dev/upstream-shared';
 
 export const UPSTREAM_METRICS_INTERVAL_MS = 60_000;
 const columns = 'upstream_id AS upstreamId, metric_name AS name, metric_labels AS labelsJson, timestamp, value';
@@ -69,82 +69,47 @@ export class SqlUpstreamMetricsRepo implements UpstreamMetricsRepo {
     return decodeRecords(results);
   }
 
-  async listIdentities(upstreamId: string, before?: number): Promise<UpstreamMetricIdentity[]> {
+  async latestPerSeries(upstreamId: string, before: number): Promise<UpstreamMetricRecord[]> {
     const { results } = await this.db.prepare(`
-      SELECT DISTINCT metric_name AS name, metric_labels AS labelsJson
-      FROM upstream_metrics
-      WHERE upstream_id = ? ${before === undefined ? '' : 'AND timestamp < ?'}
+      SELECT ${columns} FROM upstream_metrics JOIN (
+        SELECT upstream_id, metric_name, metric_labels, MAX(timestamp) AS timestamp
+        FROM upstream_metrics WHERE upstream_id = ? AND timestamp < ?
+        GROUP BY upstream_id, metric_name, metric_labels
+      ) USING (upstream_id, metric_name, metric_labels, timestamp)
       ORDER BY metric_name, metric_labels
-    `).bind(upstreamId, ...(before === undefined ? [] : [before])).all<{ name: string; labelsJson: string }>();
-    return results.map(({ name, labelsJson }) => normalizeUpstreamMetricIdentity(name, JSON.parse(labelsJson)));
+    `).bind(upstreamId, before).all<SqlUpstreamMetricRecord>();
+    return decodeRecords(results);
   }
 
-  async latestSample(upstreamId: string, identity: UpstreamMetricIdentity, start: number, end: number) {
-    const { name, labelsJson } = encodeIdentity(identity);
-    return await this.db.prepare(`
-      SELECT timestamp, value FROM upstream_metrics
-      WHERE upstream_id = ? AND metric_name = ? AND metric_labels = ? AND timestamp >= ? AND timestamp < ?
-      ORDER BY timestamp DESC LIMIT 1
-    `).bind(upstreamId, name, labelsJson, start, end).first<Pick<UpstreamMetricRecord, 'timestamp' | 'value'>>();
-  }
-
-  async queryResetStarts(upstreamId: string, identity: UpstreamMetricIdentity, threshold: UpstreamMetricResetThreshold, before: number): Promise<number[]> {
-    return await this.resetStarts(upstreamId, identity, threshold, { before });
-  }
-
-  async latestReset(upstreamId: string, identity: UpstreamMetricIdentity, threshold: UpstreamMetricResetThreshold, after: number, through: number): Promise<number | null> {
-    const [latest] = await this.resetStarts(upstreamId, identity, threshold, { after, through });
-    return latest ?? null;
-  }
-
-  private async resetStarts(
-    upstreamId: string,
-    identity: UpstreamMetricIdentity,
-    threshold: UpstreamMetricResetThreshold,
-    window: { before: number } | { after: number; through: number },
+  async resetStarts(
+    upstreamId: string, identity: UpstreamMetricIdentity, full: 0 | 100 | UpstreamMetricIdentity,
+    before: number, from: number | undefined, limit: number, order: 'asc' | 'desc' = from === undefined ? 'desc' : 'asc',
   ): Promise<number[]> {
     const metric = encodeIdentity(identity);
-    const series = [upstreamId, metric.name, metric.labelsJson];
-    const full = threshold.full;
     const allowance = typeof full === 'number' ? null : encodeIdentity(full);
-    // An absolute balance is meaningful only against the allowance observed at
-    // the same instant. A reduction of the allowance alone is not a refill.
-    const fullValue = allowance === null ? '?' : `(SELECT value FROM upstream_metrics
-      WHERE upstream_id = ? AND metric_name = ? AND metric_labels = ?
-        AND bucket = sample.bucket AND timestamp = sample.timestamp AND value > 0)`;
-    const recent = 'after' in window;
-    // A bounded lookup keeps the preceding observation as a baseline for its
-    // first transition without scanning older usage history on the data plane.
-    const samples = recent ? `prior AS (
-        SELECT timestamp, bucket, value FROM upstream_metrics
-        WHERE upstream_id = ? AND metric_name = ? AND metric_labels = ? AND timestamp <= ?
-        ORDER BY timestamp DESC LIMIT 1
-      ), samples AS (
-        SELECT * FROM prior
-        UNION ALL
-        SELECT timestamp, bucket, value FROM upstream_metrics
-        WHERE upstream_id = ? AND metric_name = ? AND metric_labels = ? AND timestamp > ? AND timestamp <= ?
-      )` : `samples AS (
-        SELECT timestamp, bucket, value FROM upstream_metrics
-        WHERE upstream_id = ? AND metric_name = ? AND metric_labels = ? AND timestamp < ?
-      )`;
-    const samplesParams = recent ? [...series, window.after, ...series, window.after, window.through] : [...series, window.before];
+    const refill = full === 0 ? 'sample.value = 0 AND prior.value > 0'
+      : full === 100 ? 'sample.value = 100 AND prior.value < 100'
+        : `sample.value > prior.value AND EXISTS (
+            SELECT 1 FROM upstream_metrics cap JOIN upstream_metrics old_cap USING (upstream_id, metric_name, metric_labels)
+            WHERE cap.upstream_id = sample.upstream_id AND cap.metric_name = ? AND cap.metric_labels = ?
+              AND cap.timestamp = sample.timestamp AND cap.value > 0 AND sample.value = cap.value
+              AND old_cap.timestamp = prior.timestamp AND old_cap.value > 0 AND prior.value < old_cap.value
+          )`;
+    // Seek the immediate predecessor in the series index, even across a page boundary.
     const { results } = await this.db.prepare(`
-      WITH ${samples}, observations AS (
-        SELECT timestamp, value, ${fullValue} AS full_value FROM samples sample
-      ), transitions AS (
-        SELECT timestamp, value, full_value, LAG(value) OVER cycle AS previous_value,
-          LAG(full_value) OVER cycle AS previous_full
-        FROM observations WINDOW cycle AS (ORDER BY timestamp)
+      SELECT sample.timestamp FROM upstream_metrics sample
+      JOIN upstream_metrics prior ON prior.rowid = (
+        SELECT rowid FROM upstream_metrics
+        WHERE upstream_id = sample.upstream_id AND metric_name = sample.metric_name AND metric_labels = sample.metric_labels
+          AND timestamp < sample.timestamp ORDER BY timestamp DESC LIMIT 1
       )
-      SELECT timestamp FROM transitions
-      WHERE value = full_value AND previous_value ${threshold.direction === 'used' ? '>' : '<'} previous_full
-        ${allowance === null ? '' : 'AND value > previous_value'}
-        ${recent ? 'AND timestamp > ?' : ''}
-      ORDER BY timestamp DESC ${recent ? 'LIMIT 1' : ''}
-    `).bind(...samplesParams,
-      ...(allowance === null ? [full as number] : [upstreamId, allowance.name, allowance.labelsJson]),
-      ...(recent ? [window.after] : [])).all<{ timestamp: number }>();
-    return results.map(({ timestamp }) => timestamp);
+      WHERE sample.upstream_id = ? AND sample.metric_name = ? AND sample.metric_labels = ?
+        AND sample.timestamp >= ? AND sample.timestamp < ? AND ${refill}
+      ORDER BY sample.timestamp ${order === 'desc' ? 'DESC' : 'ASC'} LIMIT ?
+    `).bind(
+      upstreamId, metric.name, metric.labelsJson, from ?? Number.MIN_SAFE_INTEGER, before,
+      ...(allowance ? [allowance.name, allowance.labelsJson] : []), limit,
+    ).all<{ timestamp: number }>();
+    return results.map(row => row.timestamp);
   }
 }

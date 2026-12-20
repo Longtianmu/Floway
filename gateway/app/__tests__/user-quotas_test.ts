@@ -41,12 +41,14 @@ it('lets admins manage quotas while users can only read their own usage', async 
   expect((await (await request('user-quotas', session.id)).json()).quotas).toEqual([]);
 });
 
-it('offers only provider-owned reset clocks and validates reset inputs', async () => {
+it('binds quotas to the observed cycle using provider reset rules', async () => {
   const { repo, adminSession, apiKey } = await setupAppTest();
   const upstream = buildChatGPTUpstreamRecord();
   await saveUpstreamForTest(repo.upstreams, upstream);
   const metric = { name: 'quota.window.used_percent', labels: { limit: 'codex', window_seconds: 18_000 } };
-  await repo.upstreamMetrics.record({ upstreamId: upstream.id, ...metric, timestamp: Date.now(), value: 8 });
+  const start = Date.now() - 60_000;
+  await repo.upstreamMetrics.record({ upstreamId: upstream.id, ...metric, timestamp: start - 60_000, value: 8 });
+  await repo.upstreamMetrics.record({ upstreamId: upstream.id, ...metric, timestamp: start, value: 0 });
   await repo.upstreamMetrics.record({ upstreamId: upstream.id, name: 'credits.balance', labels: {}, timestamp: Date.now(), value: 5 });
   const route = `/api/user-quota-reset-options/${upstream.id}`;
   expect((await requestApp(route, { headers: { 'x-api-key': apiKey.key } })).status).toBe(403);
@@ -55,17 +57,24 @@ it('offers only provider-owned reset clocks and validates reset inputs', async (
   expect(result.status).toBe(200);
   const { metrics } = await result.json();
   expect(metrics).toHaveLength(1);
-  expect(metrics[0]).toMatchObject({ metric, display: { windowSeconds: 18_000 } });
+  expect(metrics[0].metric).toEqual(metric);
+  expect(metrics[0].display).toMatchObject({ windowSeconds: 18_000 });
   const create = (name: string) => requestApp('/api/user-quotas', {
     method: 'POST', headers, body: JSON.stringify({
       userId: apiKey.userId, upstreamId: null, limitUsd: '1', enforce: true,
-      reset: { kind: 'upstream', upstreamId: upstream.id, metric: { ...metric, name } },
+      reset: { kind: 'upstream', upstreamId: upstream.id, metric: { ...metric, name }, full: 100 },
     }),
   });
   expect((await create('credits.balance')).status).toBe(400);
   const valid = await create(metric.name);
   expect(valid.status).toBe(201);
   const { id } = await valid.json();
+  const cycle = await requestApp('/api/upstream-metrics/resets', {
+    method: 'POST', headers, body: JSON.stringify({ upstream_id: upstream.id, metric, full: 0, view: 'cycle', before: Date.now() }),
+  });
+  expect(await cycle.json()).toEqual({ starts: [start], hasMore: false });
+  const { quotas } = await (await requestApp('/api/user-quotas', { headers })).json();
+  expect(quotas[0]).toMatchObject({ id, startsAt: start, waitingForReset: false });
   expect((await requestApp(`/api/user-quotas/${id}/reset`, { method: 'POST', headers })).status).toBe(409);
 });
 

@@ -3,7 +3,6 @@ import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { dashboardFixedBucketFrames } from '../../src/components/monitoring/dashboard-time';
-import { resetRangeAt } from '../../src/components/monitoring/reset-cycles';
 import { createUsageOverviewLoader } from '../../src/components/usage/data';
 import { serializeUsageUrlState } from '../../src/components/usage/url-state';
 import { i18n } from '../../src/i18n';
@@ -32,8 +31,6 @@ const loaderData = {
   currentUserId: '1',
   error: null,
   loadedAt,
-  range: 'today' as const,
-  resetCycles: null,
   search: { records: [], keys: [] },
   state: {
     filters: { model: [], upstream: [], userId: [], keyId: [] },
@@ -132,12 +129,12 @@ describe('usage dimension controls', () => {
   it('restores a historical cycle only for the single upstream named by the usage filter', async () => {
     primeDefaultSession();
     const history = resetHistory(loadedAt);
-    const range = resetRangeAt(history.upstreamId, history.metrics[0]!, 2)!;
+    const range = history.range(2);
     const requests: URL[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : String(input), 'http://localhost');
       requests.push(url);
-      if (url.pathname === '/api/upstream-reset-cycles') return Response.json({ ...history, quota: { kind: 'estimated', usd: '123.5' } });
+      if (url.pathname === '/api/plugins/web-runtime' || url.pathname.startsWith('/api/upstream-metrics/')) return history.respond(url, init);
       if (url.pathname === '/api/token-usage/overview') return Response.json({
         cursor: 'first', reset: true, start: url.searchParams.get('start'), end: url.searchParams.get('end'),
         buckets: [], scope: { actorId: 1, ownedKeyIds: [], visibility: 'all' },
@@ -152,22 +149,21 @@ describe('usage dimension controls', () => {
       return clientLoader({ request: new Request(`http://localhost/dashboard/monitor/usage?${search}`) } as never);
     };
     const selected = await load(['upstream:up-1']);
-    expect(selected.state.range).toEqual(range);
-    expect(requests.find(url => url.pathname === '/api/upstream-reset-cycles')?.searchParams.get('upstream_id')).toBe('up-1');
+    expect(selected.state.range).toMatchObject(range);
+    expect(requests.some(url => url.pathname === '/api/search-usage')).toBe(false);
+    expect(requests.find(url => url.pathname === '/api/upstream-metrics/series')?.searchParams.get('upstream_id')).toBe('up-1');
     const overview = requests.find(url => url.pathname === '/api/token-usage/overview');
     expect(overview?.searchParams.get('start')).toBe('2026-08-04T23');
     expect(overview?.searchParams.get('end')).toBe('2026-08-05T04');
     const { unmount } = renderPage(selected);
     expect(screen.getByRole('radio', { name: 'By Reset Cycle' }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByText('Estimated cycle quota: $123.50')).toBeTruthy();
     unmount();
 
     for (const upstream of [[], ['upstream:up-1', 'upstream:up-2']]) {
       requests.length = 0;
       const result = await load(upstream);
       expect(result.state.range).toBe('today');
-      expect(result.resetCycles).toBeNull();
-      expect(requests.some(url => url.pathname === '/api/upstream-reset-cycles')).toBe(false);
+      expect(requests.some(url => url.pathname.startsWith('/api/upstream-metrics/'))).toBe(false);
     }
   });
 

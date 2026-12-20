@@ -4,18 +4,19 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import type { DashboardRange } from '../../../src/components/monitoring/dashboard-time';
-import { resetRangeAt, type ResetCycleHistory } from '../../../src/components/monitoring/reset-cycles';
 import { MonitoringTimeRange } from '../../../src/components/monitoring/time-range';
 import { resetHistory } from './reset-fixture';
 import { renderInApp } from '@floway-dev/web-winui/testing';
 
 const now = Date.UTC(2026, 9, 10, 14, 30);
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
-const renderEditor = (initial: DashboardRange = 'today', resetCycles: ResetCycleHistory | null = null) => {
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+const renderEditor = (initial: DashboardRange = 'today', history?: ReturnType<typeof resetHistory>) => {
   vi.stubEnv('TZ', 'UTC');
   vi.spyOn(Date, 'now').mockReturnValue(now);
   vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   vi.spyOn(window, 'matchMedia').mockImplementation(query => ({ matches: query === '(prefers-reduced-motion: reduce)', media: query, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, onchange: null, dispatchEvent: () => true } as MediaQueryList));
+  if (history) vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+    history.respond(new URL(input instanceof Request ? input.url : String(input), 'http://localhost'), init)));
   const change = vi.fn<(range: DashboardRange) => void>();
   const editing = vi.fn();
   let commitLoaded!: Dispatch<SetStateAction<DashboardRange>>;
@@ -25,7 +26,7 @@ const renderEditor = (initial: DashboardRange = 'today', resetCycles: ResetCycle
       const [range, setRange] = useState(initial);
       commitLoaded = setRange;
       return <>
-        <MonitoringTimeRange addressOf={() => '/'} ariaLabel="Range" loadedAt={now} onChange={change} onEditingChange={editing} range={range} resetCycles={resetCycles} />
+        <MonitoringTimeRange addressOf={() => '/'} ariaLabel="Range" loadedAt={now} onChange={change} onEditingChange={editing} range={range} resetUpstreamId={history?.upstreamId ?? null} />
         <button type="button">Outside</button>
       </>;
     },
@@ -57,7 +58,7 @@ test('browses earlier cycles and switches quota windows before applying the disp
   const trigger = screen.getByRole('radio', { name: 'By Reset Cycle' });
   trigger.focus();
   fireEvent.click(trigger);
-  expect(screen.getByText('Current cycle')).toBeTruthy();
+  expect(await screen.findByText('Current cycle')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Newer cycle' }).getAttribute('aria-disabled')).toBe('true');
   const older = screen.getByRole('button', { name: 'Older cycle' });
   fireEvent.click(older);
@@ -71,21 +72,25 @@ test('browses earlier cycles and switches quota windows before applying the disp
   expect(change).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByRole('combobox', { name: 'Quota window' }));
-  fireEvent.click(screen.getByRole('option', { name: '7-day remaining' }));
-  expect(screen.getByText('Current cycle')).toBeTruthy();
-  fireEvent.click(older);
+  const weekly = screen.getByRole('option', { name: '7-day remaining' });
+  fireEvent.pointerDown(weekly);
+  fireEvent.click(weekly);
+  expect(await screen.findByText('Current cycle')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Older cycle' }));
   fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
-  await waitFor(() => expect(change.mock.calls).toEqual([[resetRangeAt(history.upstreamId, history.metrics[1]!, 1)]]));
+  expect(change.mock.calls).toMatchObject([[history.range(1, 1)]]);
   expect(screen.queryByRole('dialog', { name: 'Choose reset cycle' })).toBeNull();
   expect(editing.mock.calls).toEqual([[true], [false]]);
   expect(document.activeElement).toBe(trigger);
 });
 
-test('offers no date range until a refill has been observed', () => {
-  const { change } = renderEditor('today', { ...resetHistory(now), metrics: [] });
+test('offers no date range until a refill has been observed', async () => {
+  const history = resetHistory(now);
+  history.metrics.length = 0;
+  const { change } = renderEditor('today', history);
   fireEvent.click(screen.getByRole('radio', { name: 'By Reset Cycle' }));
-  expect(screen.getByText('No quota resets observed yet')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Apply' }).hasAttribute('disabled')).toBe(true);
+  expect(await screen.findByText('No quota resets observed yet')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(change).not.toHaveBeenCalled();
 });

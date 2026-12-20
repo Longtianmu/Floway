@@ -39,7 +39,6 @@ const renderPage = (regionAvailable: boolean | null, groupBy: 'model' | 'runtime
         loadedAt: Date.UTC(2026, 7, 5, 12),
         overview,
         regionAvailable,
-        resetCycles: null,
         state: {
           metric: 'ttft',
           percentile: 'p95',
@@ -74,7 +73,7 @@ describe('Performance Region dimensions', () => {
     const router = createMemoryRouter([{
       path: '/',
       Component: () => <OutcomeToastProvider><DashboardMonitorPerformance
-        loaderData={{ currentUserId: '1', error: null, loadedAt: Date.UTC(2026, 7, 5, 12), overview, regionAvailable: false, resetCycles: null, state }}
+        loaderData={{ currentUserId: '1', error: null, loadedAt: Date.UTC(2026, 7, 5, 12), overview, regionAvailable: false, state }}
         matches={[] as never}
         params={{}}
       /></OutcomeToastProvider>,

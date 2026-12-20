@@ -46,7 +46,6 @@ export type {
   UpstreamMetricDisplay,
   UpstreamMetricIdentity,
   UpstreamMetricLabels,
-  UpstreamMetricResetThreshold,
 } from '@floway-dev/upstream-shared';
 
 export { recordUpstreamMetrics } from './metrics/record.ts';

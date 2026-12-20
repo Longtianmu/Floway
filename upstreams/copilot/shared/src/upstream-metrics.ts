@@ -4,13 +4,15 @@ import type { CopilotQuotaSnapshot } from './quota-types.ts';
 import { groupUpstreamMetricSamples, resolveUpstreamMetricDisplaySeries as resolveDisplaySeries, upstreamMetricAxisPriority, upstreamMetricIdentityKey, type UpstreamMetricDisplay, type UpstreamMetricDisplayOptions, type UpstreamMetricDisplaySeries, type UpstreamMetricIdentity, type UpstreamMetrics, type UpstreamMetricSample } from '@floway-dev/upstream-shared';
 
 // https://github.com/github/copilot-sdk/blob/6be623b01b194a61466385e3f708639ec98ce8ac/nodejs/src/generated/rpc.ts#L6572
+const entitlementForQuota = (quota: string): UpstreamMetricIdentity => ({ name: 'quota.entitlement', labels: { quota } });
+
 export const copilotMetrics = (snapshot: CopilotQuotaSnapshot): UpstreamMetrics => {
   const metrics = [];
   for (const [key, quota] of Object.entries(snapshot.quotas)) {
     assertCanonicalCopilotQuotaUnlimited(quota.entitlement, quota.unlimited);
     if (quota.unlimited || quota.entitlement === 0) continue;
     metrics.push({ name: 'quota.remaining', labels: { quota: key }, value: quota.quota_remaining });
-    metrics.push({ name: 'quota.entitlement', labels: { quota: key }, value: quota.entitlement });
+    metrics.push({ ...entitlementForQuota(key), value: quota.entitlement });
   }
   return metrics;
 };
@@ -26,7 +28,7 @@ export const resolveUpstreamMetricDisplay = ({ name, labels }: UpstreamMetricIde
     name: `${quantity}_${quota}`, labelKey, ...(keyed === 'other' ? { labelValues: { name: quota } } : {}), unit: credits ? 'usd' : 'count',
     axisPriority: quantity === 'entitlement' ? upstreamMetricAxisPriority.entitlement : upstreamMetricAxisPriority.remainingQuota,
     windowSeconds: null, emptyValue: null, form: quantity === 'entitlement' ? 'line' : 'area',
-    ...(quantity === 'remaining' && { resetThreshold: { direction: 'remaining', full: { name: 'quota.entitlement', labels: { quota } } } }),
+    ...(quantity === 'remaining' && { resetAt: entitlementForQuota(quota) }),
     toDisplayValue: credits ? copilotCreditsToUsd : value => value,
   };
 };
@@ -41,7 +43,7 @@ export const resolveUpstreamMetricDisplays = (samples: readonly UpstreamMetricSa
     const quota = remaining.identity.labels.quota;
     if (remaining.identity.name !== 'quota.remaining' || typeof quota !== 'string') continue;
     const remainingKey = upstreamMetricIdentityKey(remaining.identity);
-    const entitlementIdentity = { name: 'quota.entitlement', labels: { quota } } satisfies UpstreamMetricIdentity;
+    const entitlementIdentity = entitlementForQuota(quota);
     const entitlementKey = upstreamMetricIdentityKey(entitlementIdentity);
     const entitlement = byIdentity.get(entitlementKey);
     if (entitlement === undefined) throw new TypeError(`Copilot quota ${quota} has remaining observations without an entitlement series`);

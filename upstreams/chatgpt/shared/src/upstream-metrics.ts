@@ -26,6 +26,7 @@ export const resolveUpstreamMetricDisplay = ({ name, labels }: UpstreamMetricIde
   // "codex" identifies the default quota family, so only named families qualify the window label.
   // https://github.com/openai/codex/blob/6c0c6759d0617d7670826b61aca0a931bbb6db1f/codex-rs/codex-api/src/rate_limits.rs#L55-L64
   return quotaPercentDisplay(options, 'used', {
+    resetAt: 0,
     name: limit === 'codex' ? '' : limit,
     labelKey: limit === 'codex'
       ? options.quotaDisplay === 'used' ? 'monitoring.upstreams.series.usage' : 'monitoring.upstreams.series.remaining'
@@ -33,9 +34,6 @@ export const resolveUpstreamMetricDisplay = ({ name, labels }: UpstreamMetricIde
     ...(limit === 'codex' ? {} : { labelValues: { name: limit } }),
     axisPriority: upstreamMetricAxisPriority.subscriptionQuota,
     windowSeconds,
-    // Floway records the x-codex-* windows even when the active label is premium.
-    // https://github.com/openai/codex/issues/58413
-    ...(limit === 'codex' || limit === '' || limit === 'premium' ? { quotaCostScope: 'upstream' } : {}),
     emptyValue: null,
     form: 'area',
   });
