@@ -9,7 +9,6 @@ import { ChoiceGroup, LISTBOX_POSITIONING } from '@floway-dev/web-ui';
 import { CalendarRange, type CalendarRangeSelection } from '@floway-dev/web-ui/calendar-range';
 import { ScrollArea } from '@floway-dev/web-ui/scroll-area';
 import { Popover, PopoverSurface } from '@floway-dev/web-winui';
-import './time-range.css';
 
 type RangePicker = 'custom' | 'reset-cycle';
 

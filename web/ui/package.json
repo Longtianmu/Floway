@@ -7,7 +7,8 @@
     "./src/calendar-range.css",
     "./src/monaco.ts",
     "./src/monaco-workers.ts",
-    "./src/prism.ts"
+    "./src/prism.ts",
+    "./src/scroll-area.css"
   ],
   "exports": {
     ".": {
@@ -22,6 +23,7 @@
       "import": "./src/calendar-range.tsx",
       "types": "./src/calendar-range.tsx"
     },
+    "./calendar-range.css": "./src/calendar-range.css",
     "./code-block": {
       "import": "./src/code-block.tsx",
       "types": "./src/code-block.tsx"
