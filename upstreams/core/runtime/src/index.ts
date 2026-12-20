@@ -51,8 +51,8 @@ export type {
 export { recordUpstreamMetrics } from './metrics/record.ts';
 
 export {
-  chatField,
   endpointsField,
+  generationField,
   isRecord,
   modelsField,
   nonEmptyStringField,
@@ -60,7 +60,7 @@ export {
   pricingField,
   publicModelId,
 } from '@floway-dev/upstream-shared';
-export type { ChatModelInfo, UpstreamModelConfig } from '@floway-dev/upstream-shared';
+export type { GenerationModelInfo, UpstreamModelConfig } from '@floway-dev/upstream-shared';
 
 export { requireDecisionTarget, requireRerankTarget } from '@floway-dev/upstream-shared';
 export type { ModelMetadata, UpstreamModel } from '@floway-dev/upstream-shared';

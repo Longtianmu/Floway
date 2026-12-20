@@ -51,12 +51,10 @@ export type {{pascalKind}}DashboardRecord = DashboardUpstreamRecordBase & {
 
 const DEFAULT_OPTIONS: UpstreamOptionDefaults = {
   vendorDialect: 'standard',
-  streamItemSerialization: 'auto',
   usageCachedTokensAccounting: 'auto',
   stripPromptCacheKey: false,
   instructionRole: 'preserve',
   inlineSystem: 'keep',
-  disableReasoningOnForcedToolChoice: false,
   emptyToolsToolChoiceNone: false,
   openaiChatCompletionsCustomTools: 'native',
   openaiResponsesCompaction: 'shim',
@@ -101,7 +99,7 @@ const projectModels = (
     limits: { ...(model.limits ?? {}) },
     ...(model.display_name !== undefined ? { display_name: model.display_name } : {}),
     ...(model.pricing ? { pricing: model.pricing } : {}),
-    ...(kind === 'chat' && model.chat ? { chat: model.chat } : {}),
+    ...(kind === 'generation' && model.generation ? { generation: model.generation } : {}),
     kind,
     endpoints,
     upstreamData: { upstreamModelId: model.upstreamModelId },

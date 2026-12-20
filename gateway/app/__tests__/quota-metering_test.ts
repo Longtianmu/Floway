@@ -24,7 +24,7 @@ it.each([
     },
   }), {
     manualModels: [
-      { upstreamModelId: 'chat', kind: 'chat', endpoints: { geminiGenerateContent: {} } },
+      { upstreamModelId: 'chat', kind: 'generation', endpoints: { geminiGenerateContent: {} } },
       { upstreamModelId: 'decision', kind: 'decision', endpoints: { decision: {} }, decisionTarget: { protocol: 'typesafe-systemone' } },
     ],
   });

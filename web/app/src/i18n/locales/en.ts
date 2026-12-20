@@ -224,15 +224,6 @@ const en = {
                 mistral: 'Mistral',
               },
             },
-            streamItemSerialization: {
-              label: 'Serialize streamed blocks',
-              description: 'Deliver interleaved streamed blocks or items one at a time in strict order',
-              details: 'Buffers interleaved blocks in Anthropic Messages and OpenAI Responses streams so each block finishes before the next starts.\nUnder **Auto**, Floway enables this on Anthropic Messages for clients known to break on concurrent blocks (affected versions of Vercel AI SDK Anthropic and Anthropic JS SDK). Switch to **Always** if another client fails on interleaved blocks.',
-              values: {
-                auto: 'Auto',
-                always: 'Always',
-              },
-            },
             usageCachedTokensAccounting: {
               label: 'Cached token accounting',
               description: 'Whether upstream input token counts include or exclude cached tokens',
@@ -266,11 +257,6 @@ const en = {
                 'rewrite-disallowed': 'Rewrite disallowed to user',
                 'rewrite-all': 'Rewrite all to user',
               },
-            },
-            disableReasoningOnForcedToolChoice: {
-              label: 'Disable reasoning on forced tool choice',
-              description: 'Turn off reasoning when `tool_choice` forces a tool call',
-              details: 'Many upstreams reject requests that combine reasoning with a forced tool call.\nWhen enabled, Floway turns off reasoning before forwarding across Anthropic Messages, OpenAI Chat Completions, OpenAI Responses, and Gemini.',
             },
             emptyToolsToolChoiceNone: {
               label: 'Set tool choice to none when tools are empty',
@@ -516,9 +502,8 @@ const en = {
           visibleHint: 'When off, the alias is omitted from /v1/models but can still be requested by name.',
         },
         kind: {
-          chat: 'Chat',
+          generation: 'Generation',
           embedding: 'Embedding',
-          image: 'Image',
           rerank: 'Rerank',
           transcription: 'Transcription',
           decision: 'Decision',
@@ -666,9 +651,8 @@ const en = {
         source: 'Config',
         kind: 'Kind',
         kindValue: {
-          chat: 'Chat',
+          generation: 'Generation',
           embedding: 'Embedding',
-          image: 'Image',
           transcription: 'Transcription',
           rerank: 'Rerank',
           decision: 'Decision',
@@ -767,6 +751,8 @@ const en = {
         options: 'Model options',
         invalidEffort: 'Reasoning effort must include at least one supported level, and its default must be one of those levels.',
         invalidBudget: 'Maximum reasoning budget must be greater than or equal to the minimum.',
+        imageEndpointRequiresImageOutput: 'Models with OpenAI Images endpoints must include image output modality.',
+        imageOnlyEndpointsDisallowTextOutput: 'Models with only OpenAI Images endpoints cannot include text output modality.',
         upstreamIdRequired: 'Enter an upstream model ID.',
         endpointsRequired: 'Select at least one supported endpoint.',
         rerankTargetRequired: 'Select a Rerank target for this endpoint.',
@@ -2149,6 +2135,14 @@ const en = {
         earlyStreamResponse: {
           title: 'Early streaming HTTP response',
           description: 'If the upstream has not responded within 5s, send HTTP 200 SSE headers and keep-alives to prevent timeouts; later upstream errors arrive as SSE events',
+        },
+        streamItemSerialization: {
+          title: 'Serialize streamed blocks',
+          description: 'Buffer interleaved blocks in Anthropic Messages and OpenAI Responses streams so each finishes before the next starts; Auto enables this for known affected SDKs',
+          options: {
+            auto: 'Auto',
+            always: 'Always',
+          },
         },
         openaiResponsesPingKeepAlive: {
           title: 'OpenAI Responses SSE ping keep-alive',
