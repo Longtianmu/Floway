@@ -30,6 +30,7 @@ vi.mock('../../../src/components/upstream-editor/config-sidebar', () => ({
     return <>
       <output data-testid="catalog-available">{String(catalogAvailable)}</output>
       <input aria-label="Name" {...register('name')} />
+      <textarea aria-label="Note" {...register('note')} />
       <button type="button" onClick={() => setValue('optionOverrides', { vendorDialect: 'qwen' }, { shouldDirty: true })}>Edit discovery</button>
       <button type="button" onClick={() => setValue('manualModels', [], { shouldDirty: true })}>Remove manual model</button>
     </>;
@@ -121,6 +122,20 @@ test('saving dirty discovery inputs in edit mode automatically fetches the refre
   await waitFor(() => expect(apiMocks.listModels).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(screen.getByTestId('discovered').textContent).toBe('new-model'));
   expect(apiMocks.patch.mock.invocationCallOrder[0]).toBeLessThan(apiMocks.listModels.mock.invocationCallOrder[0]!);
+});
+
+test('saving only the upstream note keeps the current model catalog', async () => {
+  apiMocks.patch.mockResolvedValue({ data: { ...record, note: 'Team A' }, error: null });
+  renderPage(record, discovered);
+  fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: ' Team A ' } });
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('upstreams.editor.actions.save') }));
+  await waitFor(() => expect(apiMocks.patch).toHaveBeenCalledWith({
+    param: { id: record.id },
+    json: expect.objectContaining({ name: record.name, note: 'Team A' }),
+  }));
+  expect(await screen.findByDisplayValue('Team A')).toBeTruthy();
+  expect(screen.getByTestId('discovered').textContent).toBe('new-model');
+  expect(apiMocks.listModels).not.toHaveBeenCalled();
 });
 
 test('metadata-only OAuth edits fetch the saved record and keep form changes unsaved', async () => {

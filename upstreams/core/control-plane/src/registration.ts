@@ -49,6 +49,7 @@ export interface UpstreamControlPlaneRouteDeps {
 export interface SerializedUpstreamRecordBase {
   id: string;
   name: string;
+  note?: string;
   enabled: boolean;
   usage_refresh_interval_minutes: number;
   sort_order: number;

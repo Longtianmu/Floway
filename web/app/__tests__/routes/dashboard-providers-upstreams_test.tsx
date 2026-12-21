@@ -133,7 +133,7 @@ it('blocks the surface until both readings load, then opens a single row with Us
 it('opens metrics and the read-only editor for a view-only row while keeping mutations unavailable', async () => {
   const pageData = {
     ...withAccess(true, 'off'),
-    upstreams: withAccess(true, 'off').upstreams.map((record, index) => index === 0 ? { ...record, modelsCache: { ...record.modelsCache, modelCount: 7 } } : record),
+    upstreams: withAccess(true, 'off').upstreams.map((record, index) => index === 0 ? { ...record, note: 'Team A', modelsCache: { ...record.modelsCache, modelCount: 7 } } : record),
   };
   stubGateway(async url => {
     if (url.pathname === '/api/token-usage/overview') return Response.json(overview(url));
@@ -144,6 +144,7 @@ it('opens metrics and the read-only editor for a view-only row while keeping mut
 
   const row = await screen.findByRole('row', { name: 'Usage and metrics for First' });
   expect(screen.getByRole('link', { name: 'First' })).toBeTruthy();
+  expect(within(row).getByText('Team A')).toBeTruthy();
   expect(within(row).getByText(i18n.t('upstreams.models.count', { count: 7 }))).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Edit upstream First' }).getAttribute('aria-disabled')).toBeNull();
   expect(screen.getByRole('switch', { name: 'Toggle upstream First' }).hasAttribute('disabled')).toBe(true);

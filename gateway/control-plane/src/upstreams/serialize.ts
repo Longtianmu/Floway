@@ -21,6 +21,7 @@ const serializeBase = (
 ): SerializedUpstreamRecordBase => ({
   id: upstream.id,
   name: upstream.name,
+  ...(upstream.note ? { note: upstream.note } : {}),
   enabled: upstream.enabled,
   usage_refresh_interval_minutes: upstream.usageRefreshIntervalMinutes,
   sort_order: upstream.sortOrder,

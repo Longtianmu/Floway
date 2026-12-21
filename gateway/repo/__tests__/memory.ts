@@ -1549,6 +1549,7 @@ class MemoryUpstreamModelsRepo implements UpstreamModelsRepo {
       const disabled = new Set(upstream.disabledPublicModelIds);
       const entries = this.shared.models.get(upstream.id) ?? [];
       const clonedUpstream = cloneUpstreamRecord(upstream);
+      delete clonedUpstream.note;
       const allowsUnprefixed = upstream.modelPrefix === null || upstream.modelPrefix.addressable.includes('unprefixed');
       const allowsPrefixed = upstream.modelPrefix?.addressable.includes('prefixed') ?? false;
 
@@ -1697,8 +1698,9 @@ class MemoryUpstreamModelsRepo implements UpstreamModelsRepo {
   }
 }
 
-const cloneUpstreamRecord = (upstream: StoredUpstreamRecord): StoredUpstreamRecord => ({
+const cloneUpstreamRecord = ({ note, ...upstream }: StoredUpstreamRecord): StoredUpstreamRecord => ({
   ...upstream,
+  ...(note ? { note } : {}),
   config: structuredClone(upstream.config),
   state: upstream.state === null || upstream.state === undefined ? null : structuredClone(upstream.state),
   modelsCache: structuredClone(upstream.modelsCache),

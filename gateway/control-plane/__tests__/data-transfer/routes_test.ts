@@ -80,6 +80,7 @@ const CUSTOM_UPSTREAM: StoredUpstreamRecord = {
   id: 'up_custom_a',
   kind: 'custom',
   name: 'Custom A',
+  note: 'Team A\nPrimary connection',
   enabled: true,
   usageRefreshIntervalMinutes: 0,
   sortOrder: 10,
@@ -839,6 +840,7 @@ test('a full v35 export re-imports verbatim — the export→import round trip i
   assertEquals(result.body.imported, { users: 2, userPreferences: 0, groups: 0, accessRecords: 0, apiKeys: 2, upstreams: 3, proxies: 0, usage: 2, searchUsage: 2, upstreamMetrics: 0, performance: 2 });
 
   // Spot-check fidelity across collection types (order-independent).
+  assertEquals((await repo.upstreams.getById(CUSTOM_UPSTREAM.id))?.note, CUSTOM_UPSTREAM.note);
   assertEquals((await repo.upstreams.list()).find(u => u.id === 'up_copilot_a')?.state, COPILOT_UPSTREAM.state);
   assertEquals((await repo.users.listIncludingDeleted()).find(u => u.id === USER_BOB.id), USER_BOB);
   const restoredKeyB = await repo.apiKeys.findByRawKey(KEY_B.key);

@@ -31,6 +31,8 @@ export interface UpstreamRecord {
   id: string;
   kind: UpstreamKind;
   name: string;
+  // Operator notes are omitted from model resolution and request snapshots.
+  note?: string;
   enabled: boolean;
   usageRefreshIntervalMinutes: number;
   sortOrder: number;

@@ -67,11 +67,14 @@ it('keeps Full-only values focusable and selectable in a models-only editor', as
   renderInApp(<SidebarProbe editLevel="models" record={customRecord({ enabled: true })} />);
   const baseUrl = await screen.findByDisplayValue('https://api.example.com') as HTMLInputElement;
   const name = screen.getByRole('textbox', { name: i18n.t('upstreams.editor.fields.name') }) as HTMLInputElement;
+  const note = screen.getByRole<HTMLTextAreaElement>('textbox', { name: i18n.t('upstreams.editor.fields.note') });
   const prefix = screen.getByRole('textbox', { name: i18n.t('upstreams.editor.sections.prefix') }) as HTMLInputElement;
   expect(baseUrl.readOnly).toBe(true);
   expect(baseUrl.disabled).toBe(false);
   expect(name.readOnly).toBe(true);
   expect(name.disabled).toBe(false);
+  expect(note.readOnly).toBe(true);
+  expect(note.disabled).toBe(false);
   expect(prefix.readOnly).toBe(true);
   expect(prefix.disabled).toBe(false);
   expect(baseUrl.closest('[inert]')).toBeNull();
@@ -97,6 +100,18 @@ const editAndUndo = async (value: string, edited: string) => {
 // editor prompted about unsaved changes on a record that was back at its saved
 // state.
 describe('upstream editor dirtiness across an edit and its undo', () => {
+  it('settles clean after adding and removing a note on an upstream without one', () => {
+    renderInApp(<SidebarProbe record={customRecord({ enabled: true })} />);
+    const note = screen.getByRole<HTMLTextAreaElement>('textbox', { name: i18n.t('upstreams.editor.fields.note') });
+    expect(note.readOnly).toBe(false);
+    expect(note.value).toBe('');
+    fireEvent.change(note, { target: { value: 'Team A\nBackup' } });
+    expect(note.value).toBe('Team A\nBackup');
+    expect(dirty()).toBe('true');
+    fireEvent.change(note, { target: { value: '' } });
+    expect(dirty()).toBe('false');
+  });
+
   it('settles clean when the catalog path is absent from the stored config', async () => {
     renderInApp(<ConfigProbe record={customRecord({ enabled: true })} />);
     await editAndUndo('https://api.example.com', 'https://api.example.com/x');

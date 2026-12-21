@@ -38,6 +38,23 @@ const record = upstreamRecord('up_custom', {
   state: null,
 }) as CustomRecord;
 
+test('upstream notes can be added and cleared without changing the name or leaking into models-only updates', () => {
+  const values = valuesFromRecord(record);
+  expect(values.note).toBe('');
+  values.note = '  Production\nTeam A  ';
+  const expected = { name: record.name, note: 'Production\nTeam A' };
+  expect(createBody(record, values)).toMatchObject(expected);
+  expect(previewRecord(record, values)).toMatchObject(expected);
+  expect(updateBody(record, values, 'full')).toMatchObject(expected);
+  expect(updateBody(record, values, 'models')).not.toHaveProperty('note');
+
+  const saved = { ...record, ...expected };
+  const edit = valuesFromRecord(saved);
+  expect(edit.note).toBe(expected.note);
+  edit.note = '  ';
+  expect(updateBody(saved, edit, 'full')).toHaveProperty('note', '');
+});
+
 test('Custom editor values add one blank ingress row and never serialize it', () => {
   const values = valuesFromRecord(record);
   const config = values.config as CustomRecord['config'];

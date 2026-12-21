@@ -27,6 +27,7 @@ const copyableRecord = (source: UpstreamRecord, name: string, hue: number): Upst
   const base = {
     id: '',
     name,
+    note: source.note ?? '',
     enabled: true,
     usage_refresh_interval_minutes: 0,
     sort_order: 0,

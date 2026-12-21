@@ -214,8 +214,11 @@ export const modelPrefixSchema = z.object({
 // two names.
 export const upstreamHueSchema = z.number().int().min(0).max(UPSTREAM_HUE_DEGREES - 1);
 
+export const upstreamNoteSchema = z.string({ error: 'note must be a string' }).trim();
+
 export const upstreamBaseFields = {
   name: z.string().min(1),
+  note: upstreamNoteSchema.exactOptional(),
   enabled: z.boolean().exactOptional(),
   usage_refresh_interval_minutes: z.number().int().nonnegative().exactOptional(),
   sort_order: z.never({ error: 'New upstreams always append after the current order.' }).exactOptional(),

@@ -150,6 +150,7 @@ interface UpstreamMetaRow {
 }
 
 interface UpstreamRow extends UpstreamMetaRow {
+  note?: string;
   usage_refresh_interval_minutes: number;
   created_at: string;
   updated_at: string;
@@ -170,7 +171,7 @@ interface UpstreamRow extends UpstreamMetaRow {
 }
 
 const UPSTREAM_META_COLUMNS = 'id, kind, name, enabled, sort_order, hue';
-const UPSTREAM_COLUMNS = [
+const UPSTREAM_ROUTING_COLUMNS = [
   'id',
   'kind',
   'name',
@@ -194,10 +195,10 @@ const UPSTREAM_COLUMNS = [
   'models_cache_error_at',
   'models_cache_failure_count',
   'hue',
-].join(', ');
+];
 
-const UPSTREAM_COLUMNS_ALIASED = UPSTREAM_COLUMNS
-  .split(', ')
+const UPSTREAM_COLUMNS = [...UPSTREAM_ROUTING_COLUMNS, 'note'].join(', ');
+const UPSTREAM_COLUMNS_ALIASED = UPSTREAM_ROUTING_COLUMNS
   .map(column => `u.${column}`)
   .join(', ');
 
@@ -221,6 +222,7 @@ const toUpstreamRecord = (row: UpstreamRow): StoredUpstreamRecord => {
     id: row.id,
     kind: parseUpstreamKind(row.id, row.kind),
     name: row.name,
+    ...(row.note ? { note: row.note } : {}),
     enabled: row.enabled !== 0,
     usageRefreshIntervalMinutes: row.usage_refresh_interval_minutes,
     sortOrder: row.sort_order,
@@ -580,6 +582,7 @@ export class SqlUpstreamRepo implements UpstreamRepo {
       upstream.id,
       upstream.kind,
       upstream.name,
+      upstream.note ?? '',
       sqliteBoolean(upstream.enabled),
       upstream.usageRefreshIntervalMinutes,
       ...(mode === 'explicit' ? [upstream.sortOrder] : []),
@@ -602,7 +605,7 @@ export class SqlUpstreamRepo implements UpstreamRepo {
     const insertStmt = this.db
       .prepare(
         `INSERT INTO upstreams (
-           id, kind, name, enabled, usage_refresh_interval_minutes, sort_order,
+           id, kind, name, note, enabled, usage_refresh_interval_minutes, sort_order,
            created_at, updated_at, version,
            config_json, state_json, option_overrides, disabled_public_model_ids, proxy_fallback_list_json,
            model_prefix, model_prefix_addressable, model_prefix_listed,
@@ -610,7 +613,7 @@ export class SqlUpstreamRepo implements UpstreamRepo {
            models_cache_error_message, models_cache_error_at, models_cache_failure_count,
            hue
          ) VALUES (
-           ?, ?, ?, ?, ?, ${sortOrderSql},
+           ?, ?, ?, ?, ?, ?, ${sortOrderSql},
            ?, ?, ?,
            ?, ?, ?, ?, ?,
            ?, ?, ?,
@@ -659,6 +662,7 @@ export class SqlUpstreamRepo implements UpstreamRepo {
         `UPDATE upstreams SET
            kind = ?,
            name = ?,
+           note = ?,
            enabled = ?,
            usage_refresh_interval_minutes = ?,
            sort_order = ?,
@@ -679,6 +683,7 @@ export class SqlUpstreamRepo implements UpstreamRepo {
       .bind(
         upstream.kind,
         upstream.name,
+        upstream.note ?? '',
         sqliteBoolean(upstream.enabled),
         upstream.usageRefreshIntervalMinutes,
         upstream.sortOrder,

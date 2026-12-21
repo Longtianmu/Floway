@@ -43,6 +43,7 @@ import {
   proxyFallbackListSchema,
   upstreamHueSchema,
   upstreamModelSchema,
+  upstreamNoteSchema,
 } from '@floway-dev/upstream-control-plane';
 import { MODEL_KINDS, QUOTA_DISPLAYS, UPSTREAM_KIND_PATTERN } from '@floway-dev/upstream-shared';
 
@@ -227,6 +228,7 @@ export const updateKeyBody = z.object({
 export const updateUpstreamBody = z.object({
   kind: z.string().regex(UPSTREAM_KIND_PATTERN, 'Invalid upstream kind').exactOptional(),
   name: z.string().min(1).exactOptional(),
+  note: upstreamNoteSchema.exactOptional(),
   enabled: z.boolean().exactOptional(),
   usage_refresh_interval_minutes: z.number().int().nonnegative().exactOptional(),
   sort_order: z.never({ error: 'Use the upstream reorder endpoint to change sort_order.' }).exactOptional(),

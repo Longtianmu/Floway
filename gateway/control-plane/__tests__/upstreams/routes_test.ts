@@ -74,6 +74,49 @@ test('POST /api/upstreams creates upstreams and redacts secrets', async () => {
   assertEquals(items[0].config.apiKey, undefined);
 });
 
+test('upstream notes survive renaming and can be changed or cleared without changing routing', async () => {
+  const { repo, adminSession } = await setupAppTest({ upstream: null });
+  const note = 'Asia team\n备用线路';
+  const create = await requestApp('/api/upstreams', authed(adminSession, createBody({
+    note: `  ${note}  `,
+    config: { ...mockConfig, modelsFetch: { enabled: false } },
+    model_prefix: { prefix: 'team/', addressable: ['prefixed'], listed: ['prefixed'] },
+    manual_models: [{ upstreamModelId: 'm1', endpoints: mockConfig.endpoints }],
+  })));
+  assertEquals(create.status, 201);
+  const created = await create.json() as JsonObject;
+  assertEquals(created.note, note);
+  const initial = await getRecord(repo, created.id);
+  const path = `/api/upstreams/${initial.id}`;
+  const patch = (body: unknown) => requestApp(path, { ...authed(adminSession, body), method: 'PATCH' });
+  const resolve = async () => (await repo.upstreamModels.resolve({
+    modelIds: ['team/m1'],
+    upstreamIds: [initial.id],
+  })).map(match => match.upstream.id);
+  assertEquals(await resolve(), [initial.id]);
+
+  const rename = await patch({ name: 'Renamed' });
+  assertEquals(rename.status, 200);
+  assertEquals((await rename.json()).note, note);
+  const update = await patch({ note: 'Primary' });
+  assertEquals(update.status, 200);
+  const saved = await getRecord(repo, initial.id);
+  assertEquals(saved.name, 'Renamed');
+  assertEquals(saved.note, 'Primary');
+  assertEquals(saved.config, initial.config);
+  assertEquals(saved.modelPrefix, initial.modelPrefix);
+  assertEquals(saved.modelsCache, initial.modelsCache);
+  assertEquals(await resolve(), [initial.id]);
+
+  assertEquals((await patch({ note: 42 })).status, 400);
+  const detail = await requestApp(path, authed(adminSession));
+  assertEquals((await detail.json()).note, 'Primary');
+  const clear = await patch({ note: '  ' });
+  assertEquals(clear.status, 200);
+  assertEquals((await clear.json()).note, undefined);
+  assertEquals((await getRecord(repo, initial.id)).note, undefined);
+});
+
 test('PATCH /api/upstreams rejects kind changes and preserves the row', async () => {
   const { repo, adminSession } = await setupAppTest({ upstream: null });
 

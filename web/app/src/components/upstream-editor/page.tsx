@@ -76,6 +76,7 @@ export function UpstreamEditorPage({ data }: { data: UpstreamEditorLoaderData })
   const [initialValues] = useState(() => valuesFromRecord(data.record));
   const schema = useMemo(() => z.object({
     name: z.string().trim().min(1, 'upstreams.editor.validation.name'),
+    note: z.string().exactOptional(),
     enabled: z.boolean(),
     usageRefreshIntervalMinutes: z.number({ error: 'upstreams.editor.usageRefresh.invalid' }).int('upstreams.editor.usageRefresh.invalid').nonnegative('upstreams.editor.usageRefresh.invalid'),
     hue: z.number(),

@@ -160,6 +160,7 @@ const zhHansCN = {
         },
         fields: {
           name: '上游名称',
+          note: '备注（可选）',
         },
         proxy: {
           directFetch: '直连（Fetch）',

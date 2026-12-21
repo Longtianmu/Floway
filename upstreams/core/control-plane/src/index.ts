@@ -43,5 +43,6 @@ export {
   recordOnlyBody,
   upstreamHueSchema,
   upstreamModelSchema,
+  upstreamNoteSchema,
   upstreamRecordEnvelope,
 } from './schemas.ts';

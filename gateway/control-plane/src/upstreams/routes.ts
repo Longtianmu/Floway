@@ -205,6 +205,7 @@ const validateManualModels = (
 interface CreateUpstreamBodyFields {
   kind: UpstreamKind;
   name: string;
+  note?: string;
   enabled?: boolean;
   usage_refresh_interval_minutes?: number;
   option_overrides?: UpstreamOptionOverrides;
@@ -520,6 +521,7 @@ export const createUpstreamRouteHandlers = <Registrations extends readonly AnyUp
         id: shortId('up'),
         kind: body.kind,
         name: body.name,
+        note: body.note ?? '',
         enabled: body.enabled ?? true,
         usageRefreshIntervalMinutes: body.usage_refresh_interval_minutes ?? 0,
         sortOrder: 0,
@@ -611,6 +613,7 @@ export const createUpstreamRouteHandlers = <Registrations extends readonly AnyUp
         id: existing.id,
         kind: existing.kind,
         name: existing.name,
+        note: body.note ?? existing.note ?? '',
         enabled: existing.enabled,
         usageRefreshIntervalMinutes: existing.usageRefreshIntervalMinutes,
         sortOrder: existing.sortOrder,

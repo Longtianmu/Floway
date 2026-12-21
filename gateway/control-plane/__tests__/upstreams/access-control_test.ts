@@ -22,6 +22,7 @@ const toStubModels = (configs: readonly UpstreamModelConfig[]): UpstreamModel[] 
 const restrictedRecord = () => buildMockUpstreamRecord({
   id: 'up_restricted',
   name: 'Restricted',
+  note: 'Shared with the support team',
   proxyFallbackList: [{ id: 'proxy_a' }],
   config: {
     baseUrl: 'https://secret.example.com',
@@ -113,6 +114,7 @@ test('Upstream.View exposes a redacted record in the listing, detail, and metric
   const listed = (await list.json() as Array<Record<string, any>>)[0]!;
   assertEquals(listed.editLevel, 'off');
   assertEquals(listed.view, true);
+  assertEquals(listed.note, 'Shared with the support team');
   assertEquals(listed.modelsCache.modelCount, null);
   assertEquals(listed.config.baseUrl, 'https://secret.example.com');
   assertEquals(listed.config.apiKey, undefined);
@@ -121,6 +123,7 @@ test('Upstream.View exposes a redacted record in the listing, detail, and metric
   const body = await detail.json();
   assertEquals(body.editLevel, 'off');
   assertEquals(body.view, true);
+  assertEquals(body.note, 'Shared with the support team');
   assertEquals(body.config.baseUrl, 'https://secret.example.com');
   assertEquals(body.config.apiKey, undefined);
   assertEquals(body.cachedModels, null);
@@ -160,6 +163,7 @@ test('Upstream.Edit.Models returns a redacted record and only accepts model fiel
   assertEquals(allowed.status, 200);
   const stored = await repo.upstreams.getById('up_restricted');
   expect(stored).toMatchObject({
+    note: 'Shared with the support team',
     disabledPublicModelIds: ['old-model'],
     modelPrefix: null,
     config: {
@@ -174,6 +178,11 @@ test('Upstream.Edit.Models returns a redacted record and only accepts model fiel
     headers: { 'content-type': 'application/json', 'x-api-key': apiKey.key },
     body: JSON.stringify({ name: 'Renamed' }),
   });
+  const blockedNote = await requestApp('/api/upstreams/up_restricted', {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json', 'x-api-key': apiKey.key },
+    body: JSON.stringify({ note: '' }),
+  });
   const blockedModelsFetch = await requestApp('/api/upstreams/up_restricted', {
     method: 'PATCH',
     headers: { 'content-type': 'application/json', 'x-api-key': apiKey.key },
@@ -185,6 +194,7 @@ test('Upstream.Edit.Models returns a redacted record and only accepts model fiel
     body: JSON.stringify({ model_prefix: { prefix: 'team/', addressable: ['unprefixed', 'prefixed'], listed: ['prefixed'] } }),
   });
   assertEquals(blockedName.status, 403);
+  assertEquals(blockedNote.status, 403);
   assertEquals(blockedModelsFetch.status, 403);
   assertEquals(blockedPrefix.status, 403);
   const readableProxies = await requestApp('/api/proxy-options?upstream_id=up_restricted', { headers: { 'x-api-key': apiKey.key } });
@@ -260,7 +270,9 @@ test('upstream options apply key, view, and all view predicates', async () => {
   const keyView = await requestApp('/api/upstream-options?view=key', { headers: { 'x-api-key': apiKey.key } });
   const viewBefore = await requestApp('/api/upstream-options?view=view', { headers: { 'x-api-key': apiKey.key } });
   const all = await requestApp('/api/upstream-options?view=all', { headers: { 'x-api-key': apiKey.key } });
-  assertEquals((await keyView.json()).map((item: { id: string }) => item.id), [upstream.id]);
+  const keyOptions = await keyView.json();
+  assertEquals(keyOptions.map((item: { id: string }) => item.id), [upstream.id]);
+  assertEquals('note' in keyOptions[0], false);
   assertEquals(await viewBefore.json(), []);
   assertEquals(all.status, 403);
 

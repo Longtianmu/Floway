@@ -173,6 +173,7 @@ export const valuesFromRecord = (record: UpstreamRecord): UpstreamEditorValues =
   const manualModels = manualModelsSupported(record) ? structuredClone(record.manual_models) : [];
   return {
     name: record.name,
+    note: record.note ?? '',
     enabled: record.enabled,
     usageRefreshIntervalMinutes: record.usage_refresh_interval_minutes,
     hue: record.hue,
@@ -193,9 +194,14 @@ const configFromValues = (record: UpstreamRecord, values: CoreUpstreamEditorValu
   return (normalize !== undefined ? normalize(values.config) : structuredClone(values.config)) as UpstreamRecord['config'];
 };
 
+const upstreamTextFields = ({ name, note }: CoreUpstreamEditorValues) => ({
+  name: name.trim(),
+  ...(note !== undefined ? { note: note.trim() } : {}),
+});
+
 export const previewRecord = (record: UpstreamRecord, values: CoreUpstreamEditorValues): Record<string, unknown> => ({
   ...record,
-  name: values.name.trim(),
+  ...upstreamTextFields(values),
   enabled: values.enabled,
   usage_refresh_interval_minutes: values.usageRefreshIntervalMinutes,
   hue: values.hue,
@@ -213,7 +219,7 @@ export const previewRecord = (record: UpstreamRecord, values: CoreUpstreamEditor
 export const createBody = (record: UpstreamRecord, values: UpstreamEditorValues): CreateUpstreamBody => {
   return {
     kind: record.kind,
-    name: values.name.trim(),
+    ...upstreamTextFields(values),
     enabled: values.enabled,
     usage_refresh_interval_minutes: values.usageRefreshIntervalMinutes,
     hue: values.hue,
@@ -238,7 +244,7 @@ export const updateBody = (record: UpstreamRecord, values: UpstreamEditorValues,
     } as unknown as UpdateUpstreamBody;
   }
   return {
-    name: values.name.trim(),
+    ...upstreamTextFields(values),
     enabled: values.enabled,
     usage_refresh_interval_minutes: values.usageRefreshIntervalMinutes,
     hue: values.hue,

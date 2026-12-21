@@ -32,6 +32,7 @@ afterEach(() => {
 test('delegates copy cloning to the owning registration and resets identity, hue, and refresh interval', async () => {
   const source = upstreamRecord('up_copy', {
     name: 'Source',
+    note: 'Team A',
     hue: 210,
     usage_refresh_interval_minutes: 15,
     kind: 'custom',
@@ -64,6 +65,7 @@ test('delegates copy cloning to the owning registration and resets identity, hue
     clientLoader({ params: { id: source.id } } as Parameters<typeof clientLoader>[0]));
   expect(loaded.record).toMatchObject({ id: '', kind: 'custom', config: source.config, state: null });
   expect(loaded.record.config).not.toBe(source.config);
+  expect(loaded.record.note).toBe(source.note);
   expect(loaded.record.hue).not.toBe(source.hue);
   expect(loaded.record.usage_refresh_interval_minutes).toBe(0);
 });

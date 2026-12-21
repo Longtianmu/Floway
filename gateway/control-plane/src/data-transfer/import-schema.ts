@@ -44,7 +44,7 @@ import {
   type UpstreamModelConfig,
   type UpstreamRecord,
 } from '@floway-dev/upstream';
-import type { UpstreamControlPlaneRegistry } from '@floway-dev/upstream-control-plane';
+import { upstreamNoteSchema, type UpstreamControlPlaneRegistry } from '@floway-dev/upstream-control-plane';
 import { isValidUpstreamKind, modelsField, normalizeModelPrefix } from '@floway-dev/upstream-shared';
 
 export interface SerializedProxy {
@@ -185,6 +185,7 @@ const createUpstreamWireSchema = (registry: UpstreamControlPlaneRegistry) => par
     id,
     kind,
     name: parseValue(nonEmptyStringSchema('name'), wire.name),
+    note: parseValue(upstreamNoteSchema.optional().default(''), wire.note),
     enabled,
     usageRefreshIntervalMinutes: parseValue(z.number({ error: 'usage_refresh_interval_minutes must be a nonnegative integer' }).int().nonnegative(), wire.usage_refresh_interval_minutes),
     sortOrder,

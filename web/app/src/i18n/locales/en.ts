@@ -163,6 +163,7 @@ const en = {
         },
         fields: {
           name: 'Upstream name',
+          note: 'Note (optional)',
         },
         proxy: {
           directFetch: 'Direct (Fetch)',

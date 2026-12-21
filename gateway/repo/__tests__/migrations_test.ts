@@ -374,10 +374,11 @@ test('migration 0120 strips streamItemSerialization from upstreams, manual model
 
     const repo = new SqlRepo(wrapSqlJsDatabase(db));
 
-    const mixedUpstream = await repo.upstreams.getById('up_mixed');
-    const soloUpstream = await repo.upstreams.getById('up_solo');
-    assertEquals(mixedUpstream?.optionOverrides, { vendorDialect: 'deepseek' });
-    assertEquals(soloUpstream?.optionOverrides, {});
+    const [upstreams] = db.exec('SELECT id, option_overrides FROM upstreams ORDER BY id');
+    assertEquals(upstreams!.values.map(([id, raw]) => [id, JSON.parse(String(raw))]), [
+      ['up_mixed', { vendorDialect: 'deepseek' }],
+      ['up_solo', {}],
+    ]);
 
     const [mixedManual] = await repo.upstreamModels.listManualModels('up_mixed');
     const [soloManual] = await repo.upstreamModels.listManualModels('up_solo');
@@ -494,10 +495,11 @@ test('migration 0121 strips disableReasoningOnForcedToolChoice from upstreams, m
 
     const repo = new SqlRepo(wrapSqlJsDatabase(db));
 
-    const mixedUpstream = await repo.upstreams.getById('up_mixed');
-    const soloUpstream = await repo.upstreams.getById('up_solo');
-    assertEquals(mixedUpstream?.optionOverrides, { vendorDialect: 'deepseek' });
-    assertEquals(soloUpstream?.optionOverrides, {});
+    const [upstreams] = db.exec('SELECT id, option_overrides FROM upstreams ORDER BY id');
+    assertEquals(upstreams!.values.map(([id, raw]) => [id, JSON.parse(String(raw))]), [
+      ['up_mixed', { vendorDialect: 'deepseek' }],
+      ['up_solo', {}],
+    ]);
 
     const [mixedManual] = await repo.upstreamModels.listManualModels('up_mixed');
     const [soloManual] = await repo.upstreamModels.listManualModels('up_solo');
@@ -672,6 +674,24 @@ test('migration 0122 discards reasoning.mandatory, migrates "none" effort to can
       generation: { reasoning: { effort: { supported: ['low', 'high'], default: 'low' }, can_disable: true } },
     });
     assertEquals(soleAlias?.announcedMetadata, {});
+  } finally {
+    db.close();
+  }
+});
+
+test('migration 0123 gives existing upstreams an empty note and preserves their identity', async () => {
+  const db = await createSqlJsDatabase();
+  try {
+    for (const [filename, sql] of migrationSqlByFilename) {
+      if (filename === '0123_upstream_note.sql') break;
+      db.run(sql);
+    }
+    db.run(`INSERT INTO upstreams (id, kind, name, created_at, updated_at, config_json, hue)
+            VALUES ('up_existing', 'custom', 'Existing', '2026-01-01', '2026-01-01', '{}', 210)`);
+
+    db.run(migrationSqlByFilename.find(([filename]) => filename === '0123_upstream_note.sql')![1]);
+    const [rows] = db.exec('SELECT id, name, note FROM upstreams');
+    assertEquals(rows!.values, [['up_existing', 'Existing', '']]);
   } finally {
     db.close();
   }

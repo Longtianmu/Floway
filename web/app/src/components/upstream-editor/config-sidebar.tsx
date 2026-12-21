@@ -20,6 +20,7 @@ import {
   ReorderHandle,
   useReorderList,
   StatusBadge,
+  Textarea,
   TooltipIconButton,
 } from '@floway-dev/web-ui';
 import { ScrollArea } from '@floway-dev/web-ui/scroll-area';
@@ -98,6 +99,22 @@ export function UpstreamConfigSidebar({
                     value={field.value}
                   />
                 </Field>
+              )}
+            />
+          </EditorSection>
+          <EditorSection title={t('upstreams.editor.fields.note')}>
+            <Controller
+              control={control}
+              name="note"
+              render={({ field }) => (
+                <Textarea
+                  {...field}
+                  aria-label={t('upstreams.editor.fields.note')}
+                  onChange={(_, data) => field.onChange(data.value)}
+                  readOnly={immutable}
+                  rows={2}
+                  value={field.value ?? ''}
+                />
               )}
             />
           </EditorSection>

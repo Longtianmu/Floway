@@ -20,6 +20,7 @@ export interface UpstreamWebRecordBase {
   id: string;
   kind: UpstreamKind;
   name: string;
+  note?: string;
   enabled: boolean;
   usage_refresh_interval_minutes: number;
   sort_order: number;
@@ -45,6 +46,7 @@ export type CopyableUpstreamBase = Omit<
 
 export interface UpstreamEditorValues<TConfig = unknown, TState = unknown> {
   name: string;
+  note?: string;
   enabled: boolean;
   usageRefreshIntervalMinutes: number;
   hue: number;

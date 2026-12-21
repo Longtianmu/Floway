@@ -32,6 +32,29 @@ const factories: [string, () => Promise<Repo>][] = [
 ];
 
 describe.each(factories)('%s models refresh persistence', (_name, createRepo) => {
+  test('operator notes survive edits and stay out of model resolution and upstream options', async () => {
+    const { upstreams, upstreamModels } = await createRepo();
+    const note = '备用\nTeam B';
+    const inserted = await upstreams.insertAtEnd({
+      upstream: { ...record, note },
+      modelsWrite: {
+        cacheAction: { kind: 'set-fresh', revision: 1, fetchedAt: 10 },
+        models: [{ source: 'auto', model: stubUpstreamModel({ id: 'm1' }) }],
+      },
+    });
+    if (inserted === null) throw new Error('upstream insert failed');
+    expect(inserted.note).toBe(note);
+    const edited = await upstreams.replace({ previous: inserted, upstream: { ...inserted, note: 'Primary' } });
+    if (edited === null) throw new Error('upstream update failed');
+    expect((await upstreams.list())[0]!.note).toBe('Primary');
+    expect((await upstreams.listMeta())[0]).not.toHaveProperty('note');
+    const [match] = await upstreamModels.resolve({ modelIds: ['m1'], upstreamIds: [record.id] });
+    expect(match!.upstream.id).toBe(record.id);
+    expect(match!.upstream).not.toHaveProperty('note');
+    await upstreams.replace({ previous: edited, upstream: { ...edited, note: '' } });
+    expect(await upstreams.getById(record.id)).not.toHaveProperty('note');
+  });
+
   test('listEnabledModelsCacheRows returns only enabled rows in sort order with cache state', async () => {
     const repo = (await createRepo()).upstreams;
     await saveUpstreamForTest(repo, { ...record, id: 'up_second', sortOrder: 2 });

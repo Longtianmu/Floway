@@ -708,6 +708,9 @@ function UpstreamSegment({
         </TableCell>
         <TableCell className="overflow-hidden">
           <UpstreamBadge label={record.name} to={canView || canEdit ? upstreamEditorPath(record) : undefined} upstream={record} />
+          {record.note && <TruncationTooltip content={record.note} relationship="label">
+            {measureRef => <Text block className="winui-focus-rect text-fui-fg2" ref={measureRef} size={200} tabIndex={0} truncate wrap={false}>{record.note}</Text>}
+          </TruncationTooltip>}
         </TableCell>
         <TableCell className="overflow-hidden"><UpstreamDetailsCell record={record} /></TableCell>
         <TableCell><ModelStatus count={record.modelsCache.modelCount} record={record} /></TableCell>
