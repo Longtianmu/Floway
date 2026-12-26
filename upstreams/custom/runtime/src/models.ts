@@ -12,6 +12,7 @@ import {
   type UpstreamRecord,
 } from '@floway-dev/upstream';
 import {
+  CLAUDE_CODE_CLIENT_PROFILE_OPTIONS,
   hasImageEndpoint,
   hasTextGenerationEndpoint,
   IMAGE_ENDPOINT_KEYS,
@@ -129,9 +130,10 @@ export const projectCustomManualModels = (
   record: UpstreamRecord,
   manualModels: readonly UpstreamModelConfig[],
 ): UpstreamModel[] => {
-  assertCustomUpstreamRecord(record);
+  const { config } = assertCustomUpstreamRecord(record);
+  const profile = config.clientProfile === 'claude-code' ? CLAUDE_CODE_CLIENT_PROFILE_OPTIONS : undefined;
   return manualModels.map(model => {
-    const options = resolveEffectiveOptions(CUSTOM_DEFAULT_OPTIONS, [record.optionOverrides, model.optionOverrides]);
+    const options = resolveEffectiveOptions(CUSTOM_DEFAULT_OPTIONS, [profile, record.optionOverrides, model.optionOverrides]);
     const endpoints = model.endpoints;
     const kind = kindForEndpoints(endpoints);
     const internal: UpstreamModel = {
@@ -161,7 +163,8 @@ export const projectCustomModels = (
   const { config } = assertCustomUpstreamRecord(record);
   // Only the upstream layer applies to auto models (no per-model override
   // layer). Manual models layer their own option overrides on top.
-  const upstreamOptions = resolveEffectiveOptions(CUSTOM_DEFAULT_OPTIONS, [record.optionOverrides]);
+  const profile = config.clientProfile === 'claude-code' ? CLAUDE_CODE_CLIENT_PROFILE_OPTIONS : undefined;
+  const upstreamOptions = resolveEffectiveOptions(CUSTOM_DEFAULT_OPTIONS, [profile, record.optionOverrides]);
   const effectiveManualModels = projectCustomManualModels(record, manualModels);
 
   if (!config.modelsFetch.enabled || response === undefined) {

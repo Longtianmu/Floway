@@ -9,6 +9,7 @@ import { deploymentReadiness } from './src/deployment-readiness.ts';
 import { createCloudflarePluginSdkAssetStore } from './src/plugin-sdk-assets.ts';
 import { createSvalPluginServerLoader } from './src/plugin-sval-loader.ts';
 import { resolveScheduledRuntimeLocation } from './src/runtime-location.ts';
+import { serveCloudflareSpaFallback } from './src/spa-fallback.ts';
 import { upgradeCloudflareWebSocket } from './src/websocket.ts';
 import { createApp } from '@floway-dev/gateway';
 import { initPluginServerLoader } from '@floway-dev/gateway-plugins';
@@ -53,6 +54,9 @@ export default {
     if (req.method === 'GET' && new URL(req.url).pathname === '/api/deployment-readiness') {
       return await deploymentReadiness(env.DB);
     }
+    const spaResponse = await serveCloudflareSpaFallback(req, env.ASSETS);
+    if (spaResponse !== null) return spaResponse;
+
     const platform = createCloudflareRequestRuntime(env);
     const repo = new SqlRepo(platform.db, platform.fileStore);
     initRepo(repo);

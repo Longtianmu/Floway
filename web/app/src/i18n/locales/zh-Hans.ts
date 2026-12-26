@@ -236,12 +236,13 @@ const zhHansCN = {
             },
             instructionRole: {
               label: '指令消息角色',
-              description: '保留或转换 OpenAI 请求中的 `system` 与 `developer` 角色',
-              details: '作用于 OpenAI Chat Completions 的 `messages` 与 Responses 的 `input` 消息项。\n上游不支持 `developer` 角色时（如 DeepSeek）选择 **将 developer 转为 system** ；上游要求使用 `developer` 时选择 **将 system 转为 developer** 。',
+              description: '保留或转换请求中的 `system` 与 `developer` 指令角色',
+              details: '**将 developer 转为 system** 与 **将 system 转为 developer** 作用于 OpenAI Chat Completions 的 `messages` 与 Responses 的 `input` 消息项：上游不支持 `developer` 时（如 DeepSeek）选择前者，要求使用 `developer` 时选择后者。\n**全部改写为 user** 作用于 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 与 Gemini GenerateContent：将所有 `system` 与 `developer` 消息改写为 `user`，把非空的顶层系统指令移到开头的 `user` 消息，并在移动了顶层系统指令或对话原本不以 `user` 消息开头时发送一条空的系统指令（优先于 **行内 system 消息** ）。',
               values: {
                 preserve: '保留原角色',
                 system: '将 developer 转为 system',
                 developer: '将 system 转为 developer',
+                user: '全部改写为 user',
               },
             },
             inlineSystem: {
@@ -299,7 +300,7 @@ const zhHansCN = {
             openaiResponsesCollaboration: {
               label: 'Codex 协作命名空间',
               description: '由上游原生处理 Codex `collaboration` 命名空间，或由 Floway 改写为普通命名空间',
-              details: '**Floway 实现** 会将保留的 `collaboration` 命名空间改写为普通命名空间、移除消息加密字段，并在响应中还原原名称；若对话历史已包含加密参数，会返回 HTTP 400 以便故障转移尝试启用 **上游原生** 的上游。\n仅当上游原生支持 OpenAI 加密 `collaboration` 协议时选择 **上游原生** 。',
+              details: '**Floway 实现** 会将保留的 `collaboration` 命名空间改写为普通命名空间、移除消息加密字段，并在响应中还原原名称与明文标记；若对话历史已包含加密参数，会返回 HTTP 400 以便故障转移尝试启用 **上游原生** 的上游。\n仅当上游原生支持 OpenAI 加密 `collaboration` 协议时选择 **上游原生** 。路由到非 OpenAI Responses 目标端点时，始终使用 **Floway 实现** 。',
               values: {
                 native: '上游原生',
                 shim: 'Floway 实现',
