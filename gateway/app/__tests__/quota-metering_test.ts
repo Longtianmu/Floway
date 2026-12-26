@@ -50,8 +50,8 @@ it.each([
   expect(calls).toEqual([]);
 });
 
-it('charges equivalent pricing across API keys, skips an exhausted upstream, and blocks only enforced limits', async () => {
-  const { repo, apiKey } = await setupAppTest();
+it('skips exhausted upstreams and blocks all keys at the user hard limit until reset', async () => {
+  const { repo, apiKey, adminSession } = await setupAppTest();
   await repo.upstreams.deleteAll();
   const model = 'quota-embedding';
   for (const [id, sortOrder] of [['primary', 0], ['fallback', 1]] as const) {
@@ -102,12 +102,26 @@ it('charges equivalent pricing across API keys, skips an exhausted upstream, and
     expect((await request(secondKey.key)).status).toBe(200);
     expect((await request(apiKey.key)).status).toBe(200);
     expect(calls).toEqual(['primary.example.com', 'fallback.example.com', 'fallback.example.com']);
-    const totalCurrent = (await repo.userQuotas.get(total.id))!;
-    expect(totalCurrent.spentUsd).toBe('1.5');
-    expect(await repo.userQuotas.replaceIfCurrent([{ ...totalCurrent, enforce: true }])).toBe(true);
-    const denied = await request(secondKey.key);
-    expect(denied.status).toBe(429);
-    expect(await denied.json()).toMatchObject({ error: { code: 'user_quota_exceeded' } });
-    expect(calls).toHaveLength(3);
+    expect(await repo.userQuotas.get(total.id)).toMatchObject({ spentUsd: '1.5' });
+
+    const headers = { 'x-floway-session': adminSession, 'content-type': 'application/json' };
+    const path = `/api/user-quotas/${total.id}`;
+    const updated = await requestApp(path, {
+      method: 'PUT', headers,
+      body: JSON.stringify({ limitUsd: total.limitUsd, hardLimitUsd: '2', enforce: true, reset: total.reset }),
+    });
+    expect(updated.status).toBe(200);
+    expect((await request(secondKey.key)).status).toBe(200);
+    expect(calls.at(-1)).toBe('fallback.example.com');
+    for (const key of [apiKey.key, secondKey.key]) {
+      const denied = await request(key);
+      expect(denied.status).toBe(429);
+      expect(await denied.json()).toMatchObject({ error: { code: 'user_quota_exceeded' } });
+    }
+    expect(calls).toHaveLength(4);
+    expect(await repo.userQuotas.get(total.id)).toMatchObject({ spentUsd: '2' });
+    expect((await requestApp(`${path}/reset`, { method: 'POST', headers })).status).toBe(200);
+    expect((await request(apiKey.key)).status).toBe(200);
+    expect(calls).toHaveLength(5);
   });
 });

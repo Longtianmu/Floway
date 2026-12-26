@@ -1764,7 +1764,8 @@ const en = {
       fields: {
         user: 'User',
         scope: 'Upstream scope',
-        limit: 'Equivalent USD limit',
+        limit: 'Quota amount (USD equivalent)',
+        hardLimit: 'Hard limit (USD equivalent)',
         reset: 'Reset cycle',
         source: 'Reset upstream',
         metric: 'Upstream cycle',
@@ -1793,8 +1794,13 @@ const en = {
         changedManual: 'Switching to manual reset starts from zero.',
       },
       enforcement: {
-        toggle: 'Block requests when the limit is reached',
-        block: 'Requests are blocked when the limit is reached',
+        toggle: 'Block new requests at the hard limit',
+        hint: 'Set a higher limit to show a warning here at the quota amount. Leave blank to block requests at the quota amount.',
+        amount: 'Hard limit {{amount}}',
+        block: 'New requests will be blocked at the hard limit',
+        warning: 'Quota reached. New requests are allowed until the hard limit.',
+        blockedAll: 'Hard limit reached. All new requests are blocked.',
+        blockedUpstream: 'Hard limit reached. New requests to this upstream are blocked.',
       },
       progress: {
         label: 'Quota used',
@@ -1818,6 +1824,7 @@ const en = {
         duplicate: 'This user already has a quota for that scope.',
         user: 'Select a user.',
         limit: 'Enter a positive amount with up to 12 decimal places.',
+        hardLimit: 'The hard limit must be at least the quota amount.',
         source: 'Select a reset upstream.',
         metric: 'Select an upstream cycle.',
         metricsLoad: 'Could not load upstream cycles',

@@ -58,6 +58,7 @@ export const currentQuota = async <T extends QuotaRecord>(repo: Repo, quota: T, 
   return {
     ...quota,
     ...usage,
+    blocked: quota.enforce && compareDecimalStrings(usage.spentUsd, quota.hardLimitUsd ?? quota.limitUsd) >= 0,
     startsAt: alignedStart ?? quota.startsAt,
     observedCycleStart,
     renewsAt,
@@ -84,5 +85,5 @@ export const hasQuotaCapacity = async (repo: Repo, userId: number, upstreamId: s
   const quotas = (await repo.userQuotas.list(userId, upstreamId)).filter(quota => quota.enforce);
   const now = Date.now();
   const effective = await Promise.all(quotas.map(quota => readQuotaPeriod(repo, quota, now)));
-  return effective.every(quota => quota === null || !quota.enforce || compareDecimalStrings(quota.spentUsd, quota.limitUsd) < 0);
+  return effective.every(quota => !quota?.blocked);
 };

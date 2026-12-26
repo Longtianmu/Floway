@@ -1,10 +1,11 @@
 import { ArrowClockwiseRegular, ChevronDownRegular, ChevronRightRegular, DeleteRegular, EditRegular } from '@fluentui/react-icons';
 import { useId, useState } from 'react';
 
-import type { Quota } from './data';
-import { QuotaProgress } from './progress';
 import { type TFunction, useTranslation } from '../../i18n/translation';
 import { upstreamMetricDisplayName } from '../upstream-metrics/display-name';
+import type { Quota } from './data';
+import { QuotaProgress } from './progress';
+import { compareDecimalStrings } from '@floway-dev/pricing';
 import { useMediaQuery, useNow } from '@floway-dev/web-lib';
 import {
   ResourceListEmptyState,
@@ -85,7 +86,10 @@ export function QuotaTable({ quotas, actions, disabled }: { quotas: readonly Quo
       </Text>
       {timing !== null && <Text size={200} className="text-fui-fg2">{timing}</Text>}
       {quota.resetAvailable && quota.waitingForReset && <Text size={200} className="text-fui-fg2">{t('quotas.period.waiting')}</Text>}
-      {quota.enforce && <Text size={200} className="text-fui-fg2">{t('quotas.enforcement.block')}</Text>}
+      {quota.enforce && <Text role="status" size={200} className="text-fui-fg2">
+        {quota.blocked ? t(quota.upstreamId === null ? 'quotas.enforcement.blockedAll' : 'quotas.enforcement.blockedUpstream')
+          : compareDecimalStrings(quota.spentUsd, quota.limitUsd) >= 0 ? t('quotas.enforcement.warning') : t('quotas.enforcement.block')}
+      </Text>}
     </div>;
   };
   const controls = (quota: Quota) => actions && <TableActions>

@@ -1750,7 +1750,8 @@ const zhHansCN = {
       fields: {
         user: '用户',
         scope: '上游范围',
-        limit: '等价额度上限（美元）',
+        limit: '配额金额（等价美元）',
+        hardLimit: '硬限额（等价美元）',
         reset: '重置周期',
         source: '重置来源上游',
         metric: '上游周期',
@@ -1779,8 +1780,13 @@ const zhHansCN = {
         changedManual: '改为手动重置后，用量将从零开始。',
       },
       enforcement: {
-        toggle: '达到上限后拦截新请求',
-        block: '达到上限后将拦截新请求',
+        toggle: '达到硬限额后拦截新请求',
+        hint: '设为更高金额时，达到配额金额只在此页提醒。留空则按配额金额拦截。',
+        amount: '硬限额 {{amount}}',
+        block: '达到硬限额后将拦截新请求',
+        warning: '已达配额金额，达到硬限额前仍可发起新请求。',
+        blockedAll: '已达硬限额，正在拦截所有新请求。',
+        blockedUpstream: '已达硬限额，正在拦截发往此上游的新请求。',
       },
       progress: {
         label: '配额用量',
@@ -1804,6 +1810,7 @@ const zhHansCN = {
         duplicate: '该用户在此范围内已有配额。',
         user: '请选择用户。',
         limit: '请输入正数，最多保留 12 位小数。',
+        hardLimit: '硬限额不能低于配额金额。',
         source: '请选择重置来源上游。',
         metric: '请选择上游周期。',
         metricsLoad: '无法加载上游周期',

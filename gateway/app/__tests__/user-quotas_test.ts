@@ -41,6 +41,41 @@ it('lets admins manage quotas while users can only read their own usage', async 
   expect((await (await request('user-quotas', session.id)).json()).quotas).toEqual([]);
 });
 
+it('keeps the displayed quota separate from the exact hard limit and preserves usage on edits', async () => {
+  const { repo, adminSession, apiKey } = await setupAppTest();
+  const headers = { 'x-floway-session': adminSession, 'content-type': 'application/json' };
+  const post = (input: unknown) => requestApp('/api/user-quotas', { method: 'POST', headers, body: JSON.stringify(input) });
+  const policy = { limitUsd: '10', enforce: true, reset: { kind: 'manual' } };
+  const input = { ...policy, userId: apiKey.userId, upstreamId: null };
+  for (const hardLimitUsd of ['0', '9.999999999999', 'bad', '10.0000000000001']) {
+    expect((await post({ ...input, hardLimitUsd })).status).toBe(400);
+  }
+  expect((await post({ ...input, limitUsd: 'bad', hardLimitUsd: '15' })).status).toBe(400);
+  const created = await post({ ...input, hardLimitUsd: '15.00' });
+  expect(created.status).toBe(201);
+  const { id } = await created.json();
+  const update = (change: object) => requestApp(`/api/user-quotas/${id}`, {
+    method: 'PUT', headers, body: JSON.stringify({ ...policy, ...change }),
+  });
+  const read = async () => {
+    const response = await requestApp('/api/user-quotas', { headers });
+    expect(response.status).toBe(200);
+    return (await response.json()).quotas[0];
+  };
+  const charge = (spentUsd: string) => chargeUserQuota(repo, apiKey.userId, 'up_mock', { spentUsd, unpriced: false });
+  await charge('14.999999999999999999');
+  expect(await read()).toMatchObject({ limitUsd: '10', hardLimitUsd: '15', severity: 'error', blocked: false });
+  await charge('0.000000000000000001');
+  expect(await read()).toMatchObject({ spentUsd: '15', ratio: '1.5', blocked: true });
+  expect((await update({ hardLimitUsd: '9' })).status).toBe(400);
+  expect((await update({ hardLimitUsd: '16' })).status).toBe(200);
+  expect(await read()).toMatchObject({ spentUsd: '15', hardLimitUsd: '16', blocked: false });
+  expect((await update({ hardLimitUsd: null })).status).toBe(200);
+  expect(await read()).toMatchObject({ spentUsd: '15', hardLimitUsd: null, blocked: true });
+  expect((await update({ enforce: false })).status).toBe(200);
+  expect(await read()).toMatchObject({ spentUsd: '15', blocked: false });
+});
+
 it('binds quotas to the observed cycle using provider reset rules', async () => {
   const { repo, adminSession, apiKey } = await setupAppTest();
   const upstream = buildChatGPTUpstreamRecord();

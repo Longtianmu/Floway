@@ -801,7 +801,7 @@ test('a full v35 export re-imports verbatim — the export→import round trip i
   await repo.apiKeys.save(KEY_A);
   await repo.apiKeys.save({ ...KEY_B, userId: USER_BOB.id, enabled: false });
   const quota = {
-    id: crypto.randomUUID(), userId: USER_BOB.id, upstreamId: 'up_copilot_a', limitUsd: '2', enforce: false,
+    id: crypto.randomUUID(), userId: USER_BOB.id, upstreamId: 'up_copilot_a', limitUsd: '2', hardLimitUsd: '3', enforce: true,
     reset: { kind: 'upstream' as const, upstreamId: 'up_copilot_a', metric: { name: 'quota.window.used_percent', labels: { window_seconds: 18_000 } } },
     observedCycleStart: 900, startsAt: 1_000, spentUsd: '2.75', unpriced: true,
   };

@@ -1,20 +1,23 @@
 import { useEffect, useState } from 'react';
 
-import { loadResetOptions, saveQuota, type Quota, type QuotaOptions, type QuotaPolicy, type QuotaResetKind, type ResetOption } from './data';
 import { useTranslation } from '../../i18n/translation';
 import { upstreamMetricDisplayName } from '../upstream-metrics/display-name';
+import { loadResetOptions, saveQuota, type Quota, type QuotaOptions, type QuotaPolicy, type QuotaResetKind, type ResetOption } from './data';
+import { compareDecimalStrings } from '@floway-dev/pricing';
 import { upstreamMetricIdentityKey } from '@floway-dev/upstream-shared';
 import { DialogShell, Dropdown, Input, Switch, OutcomeMessageBar, useDiscardGuard } from '@floway-dev/web-ui';
 import { fluentComponents } from '@floway-dev/web-winui';
 
 const { Button, DialogActions, DialogTitle, Field, Option, Text } = fluentComponents;
 const resetKinds: QuotaResetKind[] = ['day', 'week', 'month', 'manual', 'upstream'];
+const isValidAmount = (value: string) => /^\d{1,18}(?:\.\d{1,12})?$/.test(value) && compareDecimalStrings(value, '0') > 0;
 
 interface Draft {
   userId: string;
   upstreamId: string;
   limitUsd: string;
   enforce: boolean;
+  hardLimitUsd: string;
   reset: QuotaResetKind;
   source: string;
   metric: string;
@@ -35,6 +38,7 @@ export function QuotaDialog({ quota, options, open, onClose, onSaved }: {
     upstreamId: quota?.upstreamId ?? '',
     limitUsd: quota?.limitUsd ?? '',
     enforce: quota?.enforce ?? true,
+    hardLimitUsd: quota?.hardLimitUsd ?? '',
     reset: quota?.reset.kind ?? 'month',
     source: previousSource?.upstreamId ?? '',
     metric: initialMetric,
@@ -66,13 +70,18 @@ export function QuotaDialog({ quota, options, open, onClose, onSaved }: {
     : quota?.resetDisplay ? upstreamMetricDisplayName(quota.resetDisplay, t) : selectedMetric.name;
   const sourceName = options.upstreams.find(upstream => upstream.id === source)?.name;
   const sources = options.upstreams.filter(upstream => upstream.canReset);
-  const isValidLimit = /^\d{1,18}(?:\.\d{1,12})?$/.test(draft.limitUsd.trim()) && Number(draft.limitUsd) > 0;
+  const limitUsd = draft.limitUsd.trim();
+  const hardLimitUsd = draft.enforce ? draft.hardLimitUsd.trim() || null : null;
+  const isValidLimit = isValidAmount(limitUsd);
+  const hardLimitError = hardLimitUsd === null ? undefined
+    : !isValidAmount(hardLimitUsd) ? 'quotas.errors.limit'
+        : isValidLimit && compareDecimalStrings(hardLimitUsd, limitUsd) < 0 ? 'quotas.errors.hardLimit' : undefined;
   const sameReset = draft.reset === quota?.reset.kind && (draft.reset !== 'upstream' || (source === previousSource?.upstreamId && draft.metric === initialMetric));
 
   const save = async () => {
     if (saving) return;
     setSubmitted(true);
-    if (!draft.userId || !isValidLimit) return;
+    if (!draft.userId || !isValidLimit || hardLimitError) return;
     let reset: QuotaPolicy['reset'];
     if (draft.reset === 'upstream') {
       if (source === '' || selectedMetric === null) return;
@@ -81,7 +90,7 @@ export function QuotaDialog({ quota, options, open, onClose, onSaved }: {
     setSaving(true);
     setFailure(null);
     try {
-      const response = await saveQuota(quota, Number(draft.userId), draft.upstreamId || null, { limitUsd: draft.limitUsd.trim(), enforce: draft.enforce, reset });
+      const response = await saveQuota(quota, Number(draft.userId), draft.upstreamId || null, { limitUsd, enforce: draft.enforce, hardLimitUsd, reset });
       if (response.error) {
         setFailure(response.error.status === 409 && quota === null ? 'duplicate' : 'saveFailed');
         return;
@@ -167,5 +176,14 @@ export function QuotaDialog({ quota, options, open, onClose, onSaved }: {
     </>}
     {quota && !sameReset && <Text size={200} className="text-fui-fg2">{t(draft.reset === 'manual' ? 'quotas.period.changedManual' : 'quotas.period.changed')}</Text>}
     <Switch checked={draft.enforce} disabled={saving} label={t('quotas.enforcement.toggle')} onChange={(_, data) => set('enforce', data.checked)} />
+    {draft.enforce && <Field
+      label={t('quotas.fields.hardLimit')}
+      hint={submitted && hardLimitError ? undefined : t('quotas.enforcement.hint')}
+      validationMessage={submitted && hardLimitError ? t(hardLimitError) : undefined}
+      validationState={submitted && hardLimitError ? 'error' : 'none'}
+    >
+      <Input disabled={saving} inputMode="decimal" autoComplete="off" value={draft.hardLimitUsd}
+        placeholder={isValidLimit ? limitUsd : undefined} onChange={(_, data) => set('hardLimitUsd', data.value)} />
+    </Field>}
   </DialogShell></>;
 }

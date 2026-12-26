@@ -5,7 +5,7 @@ export const deploymentSchemaQuery = `SELECT
   u.models_cache_error_at, u.models_cache_failure_count,
   m.upstream_id, m.model_id, m.upstream_model_id, m.kind, m.source, m.disabled, m.model_json,
   manual.upstream_id, manual.position, manual.upstream_model_id, manual.public_model_id, manual.kind, manual.config_json,
-  config.backend, usage.backend, quota.observed_cycle_start, settlement.spent_usd, keys.enabled,
+  config.backend, usage.backend, quota.observed_cycle_start, quota.hard_limit_usd, settlement.spent_usd, keys.enabled,
   u.option_overrides, responses.parent_prefix_hash, settings.settings_json,
   blobs.api_key_id, blobs.item_id, blobs.blob_index, blobs.file_key,
   plugins.id, plugins.archive_key, plugins.manifest_json, plugins.server_status, plugins.server_compat_fingerprint

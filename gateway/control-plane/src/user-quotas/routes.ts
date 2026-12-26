@@ -111,7 +111,7 @@ export const updateUserQuota = async (c: CtxWithJson<typeof quotaPolicySchema, '
   const result = await changeQuota(id.data, quota => {
     const sameReset = JSON.stringify(quota.reset) === requestedReset;
     if (!sameReset && !valid) return null;
-    return { ...quota, ...body, ...(sameReset ? {} : clearUsage(Date.now())) };
+    return { ...quota, ...body, hardLimitUsd: body.hardLimitUsd ?? null, ...(sameReset ? {} : clearUsage(Date.now())) };
   });
   if (result === 'missing') return c.json({ error: 'Quota not found' }, 404);
   if (result === 'invalid') return c.json({ error: 'Unsupported upstream reset metric' }, 400);

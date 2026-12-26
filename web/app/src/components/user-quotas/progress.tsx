@@ -1,5 +1,5 @@
-import type { Quota } from './data';
 import { useTranslation } from '../../i18n/translation';
+import type { Quota } from './data';
 import { useLocale } from '@floway-dev/web-i18n';
 import { fluentComponents } from '@floway-dev/web-winui';
 
@@ -52,6 +52,9 @@ export function QuotaProgress({ quota }: { quota: Quota }) {
       thickness="large"
       value={Math.min(100, ratio * 100)}
     />
+    {quota.enforce && <Text size={200} className="text-fui-fg2 tabular-nums [overflow-wrap:anywhere]">
+      {t('quotas.enforcement.amount', { amount: usd.format((quota.hardLimitUsd ?? quota.limitUsd) as `${number}`) })}
+    </Text>}
     {quota.unpriced && <Text size={200} className="text-fui-fg2">{t('quotas.progress.unpriced')}</Text>}
     {quota.partialHistory && <Text size={200} className="text-fui-fg2">{t('quotas.progress.partialHistory')}</Text>}
   </div>;

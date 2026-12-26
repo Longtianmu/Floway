@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { upstreamMetricIdentitySchema } from '@floway-dev/gateway-contracts';
-import { decimalStringIsZero, parseNonNegativeDecimalString } from '@floway-dev/pricing';
+import { compareDecimalStrings, decimalStringIsZero, parseNonNegativeDecimalString } from '@floway-dev/pricing';
 
 const upstreamId = z.string().min(1);
 const userId = z.number().int().positive();
@@ -12,17 +12,23 @@ export const quotaResetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('upstream'), upstreamId, metric: upstreamMetricIdentitySchema }),
 ]);
 
+const limitUsd = z.string().regex(/^\d{1,18}(?:\.\d{1,12})?$/, { abort: true })
+  .transform(value => parseNonNegativeDecimalString(value))
+  .refine(value => !decimalStringIsZero(value), 'The limit must be greater than zero');
+
 export const quotaPolicySchema = z.object({
-  limitUsd: z.string().regex(/^\d{1,18}(?:\.\d{1,12})?$/)
-    .transform(value => parseNonNegativeDecimalString(value))
-    .refine(value => !decimalStringIsZero(value), 'The limit must be greater than zero'),
+  limitUsd,
+  hardLimitUsd: limitUsd.nullish(),
   enforce: z.boolean(),
   reset: quotaResetSchema,
+}).refine(policy => policy.hardLimitUsd == null || compareDecimalStrings(policy.hardLimitUsd, policy.limitUsd) >= 0, {
+  path: ['hardLimitUsd'],
+  message: 'The hard limit must be at least the quota amount',
 });
 
-export const createQuotaSchema = quotaPolicySchema.extend({ userId, upstreamId: upstreamId.nullable() });
+export const createQuotaSchema = quotaPolicySchema.safeExtend({ userId, upstreamId: upstreamId.nullable() });
 
-export const quotaRecordSchema = createQuotaSchema.extend({
+export const quotaRecordSchema = createQuotaSchema.safeExtend({
   id: quotaIdSchema,
   startsAt: z.number().int().nonnegative(),
   observedCycleStart: z.number().int().nonnegative().optional(),
