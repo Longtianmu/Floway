@@ -1,13 +1,17 @@
 import type { InferRequestType } from 'hono/client';
 
 import { api, callApi, type ApiResult, type GlobalError } from '../../api/client';
-import { ensureWebPluginsSynced } from '../../plugins/loader';
-import { upstreamWebRegistry } from '../../upstreams';
+import { ensureUpstreamKindsResolved, upstreamWebRegistry } from '../../upstreams';
 import { isResetRange, type DashboardRange } from './dashboard-time';
 import { upstreamMetricIdentityKey } from '@floway-dev/upstream-shared';
 
-export const readMetricSeries = (upstreamId: string, signal: AbortSignal, before?: number) =>
-  callApi(() => api.api['upstream-metrics'].series.$get({ query: { upstream_id: upstreamId, ...(before !== undefined && { before }) } }, { init: { signal } }));
+export const readMetricSeries = async (upstreamId: string, signal: AbortSignal, before?: number) => {
+  const result = await callApi(() => api.api['upstream-metrics'].series.$get({
+    query: { upstream_id: upstreamId, ...(before !== undefined && { before }) },
+  }, { init: { signal } }));
+  if (!signal.aborted && result.data?.kind != null) await ensureUpstreamKindsResolved([result.data.kind]);
+  return result;
+};
 
 type MetricSeries = NonNullable<Awaited<ReturnType<typeof readMetricSeries>>['data']>;
 
@@ -60,8 +64,6 @@ export const resolveResetRange = async (
   if (rule?.registryVersion !== upstreamWebRegistry.getVersion()) {
     const series = await readMetricSeries(upstreamId, signal, at);
     if (series.error) return { range, error: series.error };
-    // A dashboard deep link can resolve before the layout finishes registering plugin metrics.
-    if (series.data.kind !== null) await ensureWebPluginsSynced();
     const key = upstreamMetricIdentityKey(range.metric);
     rule = resetWindows(series.data).find(item => item.key === key)?.rule;
     if (!rule) return fallback;

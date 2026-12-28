@@ -1,6 +1,7 @@
 import type { InferRequestType, InferResponseType } from 'hono/client';
 
 import { api, callApi } from '../../api/client';
+import { ensureUpstreamKindsResolved } from '../../upstreams';
 
 const rules = api.api['user-quotas'];
 const resetOptions = api.api['user-quota-reset-options'][':id'];
@@ -12,8 +13,21 @@ export type ResetOption = InferResponseType<typeof resetOptions.$get, 200>['metr
 export type QuotaPolicy = InferRequestType<typeof rules[':id']['$put']>['json'];
 export type QuotaResetKind = QuotaPolicy['reset']['kind'];
 
-export const loadQuotas = (signal?: AbortSignal) => callApi(() => rules.$get(undefined, { init: { signal: signal ?? null } }));
-export const loadResetOptions = (id: string, signal: AbortSignal) => callApi(() => resetOptions.$get({ param: { id } }, { init: { signal } }));
+export const loadQuotas = async (signal?: AbortSignal) => {
+  const result = await callApi(() => rules.$get(undefined, { init: { signal: signal ?? null } }));
+  if (!signal?.aborted && result.data) {
+    await ensureUpstreamKindsResolved(result.data.quotas.flatMap(({ resetDisplay }) => resetDisplay ? [resetDisplay.kind] : []));
+  }
+  return result;
+};
+
+export const loadResetOptions = async (id: string, signal: AbortSignal) => {
+  const result = await callApi(() => resetOptions.$get({ param: { id } }, { init: { signal } }));
+  if (!signal.aborted && result.data) {
+    await ensureUpstreamKindsResolved(result.data.metrics.map(({ display }) => display.kind));
+  }
+  return result;
+};
 
 export const saveQuota = (quota: Quota | null, userId: number, upstreamId: string | null, json: QuotaPolicy) =>
   quota === null

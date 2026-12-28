@@ -15,7 +15,7 @@ export const quotaResetDisplay = (kind: UpstreamKind, metric: UpstreamMetricIden
   const display = metricDisplayResolverForKind(kind)?.(metric, { quotaDisplay: 'remaining' });
   if (display?.resetAt === undefined) return null;
   const { name, labelKey, labelValues, windowSeconds, resetAt } = display;
-  return { resetAt, label: { name, labelKey, ...(labelValues === undefined ? {} : { labelValues }), windowSeconds } };
+  return { resetAt, label: { kind, name, labelKey, ...(labelValues === undefined ? {} : { labelValues }), windowSeconds } };
 };
 
 const naturalPeriod = (kind: 'day' | 'week' | 'month', now: number) => {

@@ -93,7 +93,7 @@ it('binds quotas to the observed cycle using provider reset rules', async () => 
   const { metrics } = await result.json();
   expect(metrics).toHaveLength(1);
   expect(metrics[0].metric).toEqual(metric);
-  expect(metrics[0].display).toMatchObject({ windowSeconds: 18_000 });
+  expect(metrics[0].display).toMatchObject({ kind: upstream.kind, windowSeconds: 18_000 });
   const create = (name: string) => requestApp('/api/user-quotas', {
     method: 'POST', headers, body: JSON.stringify({
       userId: apiKey.userId, upstreamId: null, limitUsd: '1', enforce: true,
@@ -109,7 +109,7 @@ it('binds quotas to the observed cycle using provider reset rules', async () => 
   });
   expect(await cycle.json()).toEqual({ starts: [start], hasMore: false });
   const { quotas } = await (await requestApp('/api/user-quotas', { headers })).json();
-  expect(quotas[0]).toMatchObject({ id, startsAt: start, waitingForReset: false });
+  expect(quotas[0]).toMatchObject({ id, startsAt: start, waitingForReset: false, resetDisplay: { kind: upstream.kind } });
   expect((await requestApp(`/api/user-quotas/${id}/reset`, { method: 'POST', headers })).status).toBe(409);
 });
 
