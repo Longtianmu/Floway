@@ -39,13 +39,11 @@ import {
   effectiveUpstreamIdsFromContext,
   gatewayRuntimeBindingsFromContext,
   getRuntimeLocation,
-  modifiersEnabledFromContext,
-  ModifierLimitError,
-  ModifierRuntimeError,
   userFromContext,
   type AuthedContext,
   type AuthFailure,
 } from '@floway-dev/gateway-runtime';
+import { ModifierLimitError, ModifierRuntimeError, modifiersEnabledFromContext } from '@floway-dev/gateway-runtime/modifiers';
 import { JsonStreamParseError } from '@floway-dev/json';
 import {
   parseJSONWithRawNumbers,

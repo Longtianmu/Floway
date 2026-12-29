@@ -2,7 +2,7 @@ import { encodeBase64UrlJson } from '../common/lib/base64url-json.ts';
 import { readShimCompactionItems } from '../openai-responses/lib/compact.ts';
 import type { ModifierInputProtocol } from './errors.ts';
 import { MODIFIER_TEXT_LIMIT } from '@floway-dev/gateway-contracts';
-import { ModifierLimitError, type ModifierSession } from '@floway-dev/gateway-runtime';
+import { ModifierLimitError, type ModifierSession } from '@floway-dev/gateway-runtime/modifiers';
 import {
   isJsonObject,
   isLazyText,

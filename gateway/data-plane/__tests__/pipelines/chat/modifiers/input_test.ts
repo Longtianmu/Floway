@@ -4,7 +4,7 @@ import { collectModifierText, editModifierInput } from '../../../../src/pipeline
 import { readShimCompactionItems } from '../../../../src/pipelines/chat/openai-responses/lib/compact.ts';
 import { createTestPipelineEnv } from '../../common/test-fixtures.ts';
 import { MODIFIER_TEMPLATES } from '@floway-dev/gateway-contracts';
-import { createModifierSession } from '@floway-dev/gateway-runtime';
+import { createModifierSession } from '@floway-dev/gateway-runtime/modifiers';
 import { canonicalizeOpenAIResponsesPayload } from '@floway-dev/protocols/openai-responses';
 
 const session = () => {

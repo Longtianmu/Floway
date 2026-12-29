@@ -1,6 +1,6 @@
 import { citationBudget, CitationOffsets } from './citations.ts';
 import type { ModifierProtocol } from './errors.ts';
-import type { ModifierOutput, ModifierSession } from '@floway-dev/gateway-runtime';
+import type { ModifierOutput, ModifierSession } from '@floway-dev/gateway-runtime/modifiers';
 import { readSafeJsonInteger, requireNonNegativeSafeJsonInteger } from '@floway-dev/json-shared';
 import {
   isGeminiGenerateContentTerminalEvent,

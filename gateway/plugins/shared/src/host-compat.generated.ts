@@ -8,11 +8,11 @@ export const HOST_COMPAT_TABLE: HostCompatTable = {
   hostContractEpoch: HOST_CONTRACT_EPOCH,
   packages: {
     '@floway-dev/gateway-repo': {
-      '*': '9b874a6fe4',
+      '*': '998ea60872',
       OPENAI_RESPONSES_REFRESH_GRANULARITY_MS: '78e0158fa0',
       SEED_ADMIN_USER_ID: '669cb29fef',
       SPILLED_FILE_STAGE_GRACE_MS: '78e0158fa0',
-      SqlRepo: '69769c6e70',
+      SqlRepo: 'eeb939cb00',
       cloneStoredOpenAIResponsesItem: 'a12d211787',
       cloneStoredOpenAIResponsesSnapshot: '08b319654a',
       compareOpenAIResponsesItemsByFreshness: 'd4d7bae316',

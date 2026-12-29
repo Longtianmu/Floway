@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { CitationOffsets } from '../../../../src/pipelines/chat/modifiers/citations.ts';
 import { createModifierOutputTransform } from '../../../../src/pipelines/chat/modifiers/output.ts';
 import { MODIFIER_TEMPLATES } from '@floway-dev/gateway-contracts';
-import { createModifierSession } from '@floway-dev/gateway-runtime';
+import { createModifierSession } from '@floway-dev/gateway-runtime/modifiers';
 import { rawJsonNumber } from '@floway-dev/json-shared';
 import type { AnthropicMessagesStreamEventEx } from '@floway-dev/protocols/anthropic-messages';
 import { createGeminiGenerateContentEventAccumulator } from '@floway-dev/protocols/gemini-generate-content';

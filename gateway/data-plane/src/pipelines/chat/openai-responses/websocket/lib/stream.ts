@@ -27,7 +27,7 @@ import {
   serverErrorEnvelope,
 } from './protocol.ts';
 import type { DumpAccumulator } from '@floway-dev/gateway-dump';
-import type { ModifierSession } from '@floway-dev/gateway-runtime';
+import type { ModifierSession } from '@floway-dev/gateway-runtime/modifiers';
 import { readSafeJsonInteger, requireNonNegativeSafeJsonInteger } from '@floway-dev/json-shared';
 import type { Result, StreamReader } from '@floway-dev/pipeline';
 import { eventFrame } from '@floway-dev/protocols/common';

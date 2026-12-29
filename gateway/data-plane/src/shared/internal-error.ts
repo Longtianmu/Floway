@@ -1,4 +1,4 @@
-import { ModifierRuntimeError, ModifierValidationError } from '@floway-dev/gateway-runtime';
+import { ModifierRuntimeError, ModifierValidationError } from '@floway-dev/gateway-runtime/modifiers';
 
 // Structured debug envelope serialized at gateway HTTP and WebSocket edges when
 // a stage or stream panics.

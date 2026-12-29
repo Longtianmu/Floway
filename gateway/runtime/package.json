@@ -8,6 +8,10 @@
       "import": "./src/index.ts",
       "types": "./src/index.ts"
     },
+    "./modifiers": {
+      "import": "./src/modifiers/index.ts",
+      "types": "./src/modifiers/index.ts"
+    },
     "./testing": {
       "import": "./__tests__/testing.ts",
       "types": "./__tests__/testing.ts"

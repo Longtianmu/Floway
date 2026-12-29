@@ -1,6 +1,6 @@
 import type { Modifier } from '@floway-dev/gateway-contracts';
 import type { Repo } from '@floway-dev/gateway-repo';
-import { createModifierSession, type ModifierMetadata, type ModifierSession } from '@floway-dev/gateway-runtime';
+import { createModifierSession, type ModifierMetadata, type ModifierSession } from '@floway-dev/gateway-runtime/modifiers';
 
 // One instance per client request or response.create. Subrequests never inherit
 // the instance, so a Decision call cannot recursively review itself.

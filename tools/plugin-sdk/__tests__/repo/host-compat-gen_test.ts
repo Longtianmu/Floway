@@ -48,6 +48,14 @@ describe('host-compat-gen', () => {
     expect(runtimeFirst.packages['@floway-dev/upstream']?.UpstreamModel).toBeUndefined();
     expect(fullTable.packages['@floway-dev/upstream']?.UpstreamModel).toMatch(/^[0-9a-f]{10}$/);
 
+    // The server host injects every export of the runtime root into plugins.
+    // Neither that namespace nor a separate host import may expose CEL.
+    expect(fullTable.packages['@floway-dev/gateway-runtime/modifiers']).toBeUndefined();
+    const runtime = fullTable.packages['@floway-dev/gateway-runtime']!;
+    for (const name of ['createModifierSession', 'previewModifiers', 'validateModifiers', 'ModifierSession']) {
+      expect(runtime[name]).toBeUndefined();
+    }
+
     expect(runtimeFirst.packages.react?.default).toMatch(/^[0-9a-f]{10}$/);
     expect(runtimeFirst.packages['react/jsx-runtime']?.jsx).toMatch(/^[0-9a-f]{10}$/);
     expect(runtimeFirst.packages.zod?.z).toMatch(/^[0-9a-f]{10}$/);

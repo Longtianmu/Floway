@@ -1,5 +1,5 @@
 import type { GatewayServices } from '../common/index.ts';
-import type { ModifierDecision } from '@floway-dev/gateway-runtime';
+import type { ModifierDecision } from '@floway-dev/gateway-runtime/modifiers';
 import type { StageScope } from '@floway-dev/pipeline';
 import { parseDecisionRequest, parseDecisionResponse } from '@floway-dev/translate/decision';
 

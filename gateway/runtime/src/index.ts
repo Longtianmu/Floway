@@ -18,7 +18,6 @@ export {
   clientSettingsFromContext,
   controlPlaneAuthMiddleware,
   effectiveUpstreamIdsFromContext,
-  modifiersEnabledFromContext,
   resolveAuthenticatedAdminKey,
   resolveAuthenticatedApiKey,
   sessionIdFromContext,
@@ -26,19 +25,6 @@ export {
 } from './middleware/auth.ts';
 export { encodedJsonResponse, negotiateContentEncoding } from './encoded-json-response.ts';
 export { internalErrorResponse } from './middleware/internal-error-response.ts';
-export {
-  createModifierSession,
-  type ModifierDecision,
-  ModifierLimitError,
-  type ModifierMetadata,
-  type ModifierOutput,
-  ModifierRuntimeError,
-  type ModifierSession,
-  ModifierValidationError,
-  type ModifierVerdict,
-  previewModifiers,
-  validateModifiers,
-} from './modifiers/index.ts';
 export { getRuntimeInfo, getRuntimeLocation } from './runtime-info.ts';
 export { shortId } from './short-id.ts';
 export {

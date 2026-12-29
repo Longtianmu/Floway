@@ -41,7 +41,7 @@ import {
   type ActiveOpenAIResponsesTurnState,
 } from './stream.ts';
 import type { DumpAccumulator } from '@floway-dev/gateway-dump';
-import { ModifierRuntimeError } from '@floway-dev/gateway-runtime';
+import { ModifierRuntimeError } from '@floway-dev/gateway-runtime/modifiers';
 import type { WebSocketMessage } from '@floway-dev/http';
 import type { TextValue } from '@floway-dev/json-shared';
 import {

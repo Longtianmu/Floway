@@ -8,7 +8,7 @@ import { createModifierDecision } from '../../decision/modifier.ts';
 import { modifierErrorBody, modifierFailure, type ModifierInputProtocol, type ModifierProtocol } from './errors.ts';
 import { collectModifierText, editModifierInput, type ModifierPayload } from './input.ts';
 import { createModifierOutputTransform } from './output.ts';
-import { type ModifierSession } from '@floway-dev/gateway-runtime';
+import { type ModifierSession } from '@floway-dev/gateway-runtime/modifiers';
 import {
   createStream,
   defineStep,

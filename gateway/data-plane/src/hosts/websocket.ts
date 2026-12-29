@@ -30,13 +30,13 @@ import {
   backgroundSchedulerFromContext,
   gatewayRuntimeBindingsFromContext,
   getRuntimeLocation,
-  ModifierLimitError,
   resolveAuthenticatedApiKey,
   webSocketUpgradeResolver,
   type AuthedContext,
   type WebSocketHandlers,
   type WebSocketSocket,
 } from '@floway-dev/gateway-runtime';
+import { ModifierLimitError } from '@floway-dev/gateway-runtime/modifiers';
 import { toWebSocketMessage, type WebSocketMessage } from '@floway-dev/http';
 import { JsonStreamParseError } from '@floway-dev/json';
 import { parseJSONWithRawNumbers } from '@floway-dev/json-shared';

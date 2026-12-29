@@ -10,6 +10,9 @@ import {
   type ModifierPreviewStep,
 } from '@floway-dev/gateway-contracts';
 
+// The plugin host exposes the entire root runtime namespace. Keep CEL
+// execution and its request-specific helpers on this separate entry point.
+export { modifiersEnabledFromContext } from '../middleware/auth.ts';
 export { ModifierLimitError, ModifierRuntimeError, ModifierValidationError } from './errors.ts';
 export { type ModifierDecision, validateModifiers } from './expression.ts';
 

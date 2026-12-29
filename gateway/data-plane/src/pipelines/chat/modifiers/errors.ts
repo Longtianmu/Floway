@@ -1,7 +1,7 @@
 import { geminiRpcErrorPayload } from '../../common/lib/gemini-errors.ts';
 import { ModifierDecisionError } from '../../decision/modifier.ts';
 import { anthropicMessagesErrorBody } from '../anthropic-messages/lib/errors.ts';
-import { ModifierLimitError, ModifierRuntimeError } from '@floway-dev/gateway-runtime';
+import { ModifierLimitError, ModifierRuntimeError } from '@floway-dev/gateway-runtime/modifiers';
 import { openaiErrorBody } from '@floway-dev/protocols/common';
 import type { ProtocolError } from '@floway-dev/upstream';
 

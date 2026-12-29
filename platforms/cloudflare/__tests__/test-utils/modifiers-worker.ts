@@ -7,7 +7,7 @@ import {
   ModifierValidationError,
   previewModifiers,
   validateModifiers,
-} from '@floway-dev/gateway-runtime';
+} from '@floway-dev/gateway-runtime/modifiers';
 
 const rule = (id: ModifierTemplateId, params: Record<string, string> = {}): Modifier => {
   const template = MODIFIER_TEMPLATES.find(entry => entry.id === id)!;

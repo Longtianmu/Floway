@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
 import { toInternalDebugError } from '../../src/shared/internal-error.ts';
-import { ModifierRuntimeError, ModifierValidationError } from '@floway-dev/gateway-runtime';
+import { ModifierRuntimeError, ModifierValidationError } from '@floway-dev/gateway-runtime/modifiers';
 
 test('keeps the internal policy error chain without disclosing an operand or expression at a client boundary', () => {
   const detail = new Error('private expression input');
