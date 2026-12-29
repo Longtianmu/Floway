@@ -102,6 +102,7 @@ export {
   type HistogramBucket,
 } from './histogram-percentile.ts';
 export {
+  MODIFIED_BODY_MAX_BYTES,
   MODIFIER_LIMITS,
   MODIFIER_PARAM_NAME,
   MODIFIER_STAGES,

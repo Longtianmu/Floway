@@ -16,6 +16,10 @@ export const MODIFIER_LIMITS = {
 // The evaluated text budget is in UTF-16 code units. A policy may compare the
 // actual Unicode code point count with size(text) instead.
 export const MODIFIER_TEXT_LIMIT = 2_097_152;
+
+// Input policies must inspect text before the raw body can enter temporary
+// storage. These requests are parsed in memory within this byte limit.
+export const MODIFIED_BODY_MAX_BYTES = 8 * 1024 * 1024;
 export const MODIFIER_PARAM_NAME = /^(?!(?:__proto__|constructor|prototype)$)[a-zA-Z_][a-zA-Z_0-9]{0,63}$/;
 
 export const modifierSchema = z.object({
