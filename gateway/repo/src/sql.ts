@@ -1,6 +1,7 @@
 import { SqlExpirationSweepsRepo } from './expiration-sweeps-sql.ts';
 import { restoreExternalIdentityStatement, SqlExternalIdentitiesRepo } from './external-identities-sql.ts';
 import { decodeAliasTargets, decodeAnnouncedMetadata, encodeAliasTargets, encodeAnnouncedMetadata } from './model-alias-codecs.ts';
+import { SqlModifiersRepo } from './modifiers-sql.ts';
 import { bucketForTtftMs, bucketForTpotUs } from './monitoring/performance-histogram.ts';
 import { querySqlPerformanceOverview } from './monitoring/performance-overview-sql.ts';
 import { querySqlPerformanceSlices } from './monitoring/performance-slices-sql.ts';
@@ -31,6 +32,7 @@ import type {
   ClientSettingsRepo,
   ModelAliasesRepo,
   ModelAliasRecord,
+  ModifiersRepo,
   PasskeyChallengesRepo,
   PasskeysRepo,
   PerformanceOverviewQueryOptions,
@@ -1998,6 +2000,7 @@ export class SqlRepo implements Repo {
   usage: UsageRepo;
   webSearchUsage: WebSearchUsageRepo;
   performance: PerformanceRepo;
+  modifiers: ModifiersRepo;
   siteSettings: SiteSettingsRepo;
   singleSignOn: SingleSignOnRepo;
   clientSettings: ClientSettingsRepo;
@@ -2080,6 +2083,7 @@ export class SqlRepo implements Repo {
     this.usage = new SqlUsageRepo(db);
     this.webSearchUsage = new SqlWebSearchUsageRepo(db);
     this.performance = new SqlPerformanceRepo(db);
+    this.modifiers = new SqlModifiersRepo(db);
     this.siteSettings = new SqlSiteSettingsRepo(db);
     this.singleSignOn = new SqlSingleSignOnRepo(db);
     this.clientSettings = new SqlClientSettingsRepo(db);

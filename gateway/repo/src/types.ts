@@ -7,6 +7,7 @@ import type {
   AnnouncedMetadata,
   ClientSettingsOverrides,
   ClientSettingsOverrideScope,
+  ModifierConfig,
   PasskeyDeviceType,
   PerformanceDimensions,
   PerformanceGroupBy,
@@ -419,6 +420,12 @@ export interface SiteSettings {
 export interface SiteSettingsRepo {
   get(): Promise<SiteSettings>;
   save(settings: SiteSettings): Promise<void>;
+}
+
+export interface ModifiersRepo {
+  get(): Promise<ModifierConfig>;
+  // Atomically replace the chain at config.revision. A stale writer gets null.
+  save(config: ModifierConfig): Promise<ModifierConfig | null>;
 }
 
 // Sign-in through an OpenID Connect provider. Configuration fields are validated
@@ -871,6 +878,7 @@ export interface Repo {
   usage: UsageRepo;
   webSearchUsage: WebSearchUsageRepo;
   performance: PerformanceRepo;
+  modifiers: ModifiersRepo;
   siteSettings: SiteSettingsRepo;
   singleSignOn: SingleSignOnRepo;
   clientSettings: ClientSettingsRepo;

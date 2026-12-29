@@ -40,6 +40,7 @@ import type {
   ModelsRefreshSuccessInput,
   ModelAliasesRepo,
   ModelAliasRecord,
+  ModifiersRepo,
   Passkey,
   PasskeyChallenge,
   PasskeyChallengeKind,
@@ -122,6 +123,8 @@ import {
   type ClientSettingsOverrideScope,
   compareApiKeysByName,
   defaultUserPreferences,
+  type ModifierConfig,
+  modifierConfigSchema,
   normalizeClientSettingsOverrides,
   parseClientSettingsOverrides,
   parseUserPreferences,
@@ -1230,6 +1233,21 @@ class MemoryPerformanceRepo implements PerformanceRepo {
     const existing = row.bucketMap.get(key);
     if (existing) { existing.count += 1; return; }
     row.bucketMap.set(key, { metric, lower: edges.lower, upper: edges.upper, count: 1 });
+  }
+}
+
+class MemoryModifiersRepo implements ModifiersRepo {
+  private config: ModifierConfig = { revision: 0, modifiers: [] };
+
+  async get(): Promise<ModifierConfig> {
+    return structuredClone(this.config);
+  }
+
+  async save(config: ModifierConfig): Promise<ModifierConfig | null> {
+    const { revision, modifiers } = modifierConfigSchema.parse(config);
+    if (revision !== this.config.revision) return null;
+    this.config = { revision: revision + 1, modifiers };
+    return structuredClone(this.config);
   }
 }
 
@@ -2823,6 +2841,7 @@ export class InMemoryRepo implements Repo {
   usage: UsageRepo;
   webSearchUsage: WebSearchUsageRepo;
   performance: PerformanceRepo;
+  modifiers: ModifiersRepo;
   siteSettings: SiteSettingsRepo;
   singleSignOn: SingleSignOnRepo;
   clientSettings: ClientSettingsRepo;
@@ -2891,6 +2910,7 @@ export class InMemoryRepo implements Repo {
     this.usage = new MemoryUsageRepo(this.apiKeys);
     this.webSearchUsage = new MemoryWebSearchUsageRepo();
     this.performance = new MemoryPerformanceRepo(this.apiKeys);
+    this.modifiers = new MemoryModifiersRepo();
     this.siteSettings = new MemorySiteSettingsRepo();
     this.singleSignOn = new MemorySingleSignOnRepo();
     this.clientSettings = new MemoryClientSettingsRepo(async (scope, scopeId) => {
