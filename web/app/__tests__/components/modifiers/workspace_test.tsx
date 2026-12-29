@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { ModifierWorkspace } from '../../../src/components/modifiers/workspace';
 import { i18n } from '../../../src/i18n';
 import {
+  MODIFIED_BODY_MAX_BYTES,
   MODIFIER_TEMPLATES,
   type Modifier,
   type ModifierConfig,
@@ -18,12 +19,12 @@ afterEach(() => vi.unstubAllGlobals());
 
 const simple = (name: string): Modifier => ({ id: name, name, enabled: true, stage: 'input', params: {}, expression: 'text' });
 
-const renderWorkspace = (modifiers: Modifier[] = []) => {
+const renderWorkspace = (modifiers: Modifier[] = [], decisionModels = ['review-one', 'review-two']) => {
   const router = createMemoryRouter([{
     path: '/dashboard/playground/modifiers',
     Component: () => <OutcomeToastProvider><ModifierWorkspace
       catalogError={false}
-      decisionModels={['review-one', 'review-two']}
+      decisionModels={decisionModels}
       initial={{ revision: 4, modifiers }}
     /></OutcomeToastProvider>,
   }, { path: '/dashboard/playground', element: null }], { initialEntries: ['/dashboard/playground/modifiers'] });
@@ -72,6 +73,8 @@ test('adding a reversible mask pairs it with an output modifier and previews the
   await submit();
   expect(screen.getByRole('switch', { name: 'Enable Restore placeholders' })).toBeTruthy();
   expect(screen.getByRole('switch', { name: 'Enable Mail mask' })).toBeTruthy();
+  const protectionNotice = i18n.t('modifiers.stages.input.protected', { limit: MODIFIED_BODY_MAX_BYTES / 1024 ** 2 });
+  expect(screen.getByText(protectionNotice)).toBeTruthy();
   expect(button('Save flow').disabled).toBe(false);
   fireEvent.change(screen.getByRole('textbox', { name: 'Sample text' }), { target: { value: 'user@example.com' } });
   fireEvent.click(button('Run preview'));
@@ -89,6 +92,18 @@ test('adding a reversible mask pairs it with an output modifier and previews the
   expect(saved).toEqual({ revision: 4, modifiers: trial!.modifiers });
   fireEvent.click(screen.getByRole('switch', { name: 'Enable Mail mask' }));
   expect(screen.queryByText('Request allowed')).toBeNull();
+  expect(screen.queryByText(protectionNotice)).toBeNull();
+});
+
+test('Decision rules require a model ID even when the catalog has no suggestions', async () => {
+  renderWorkspace([], []);
+  const dialog = await start('Request review', 'Review with a Decision model');
+  expect(dialog.getByText(i18n.t('modifiers.editor.decision'))).toBeTruthy();
+  fireEvent.click(button('Insert modifier'));
+  expect(dialog.getByText(i18n.t('modifiers.errors.model'))).toBeTruthy();
+  fireEvent.change(dialog.getByRole('combobox', { name: 'Decision model' }), { target: { value: 'named-review' } });
+  await submit();
+  expect(button('Save flow').disabled).toBe(false);
 });
 
 test('Decision preview uses the selected model and the simulated verdict, never a live request', async () => {

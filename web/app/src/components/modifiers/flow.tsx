@@ -16,6 +16,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from '../../i18n/translation';
 import { replaceStage, type Preset } from './data';
 import {
+  MODIFIED_BODY_MAX_BYTES,
   MODIFIER_LIMITS,
   MODIFIER_STAGES,
   MODIFIER_TEMPLATES,
@@ -94,6 +95,7 @@ function Stage({ stage, busy, modifiers, onChange, onEdit, onInsert, preview }: 
   const heading = useId();
   const Icon = stageIcons[stage];
   const rows = modifiers.filter(item => item.stage === stage);
+  const protectInput = stage === 'input' && rows.some(item => item.enabled);
   const reorder = useReorderList({
     busy,
     length: rows.length,
@@ -105,7 +107,9 @@ function Stage({ stage, busy, modifiers, onChange, onEdit, onInsert, preview }: 
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-[1_1_160px]">
           <SectionHeader
-            description={t(`modifiers.stages.${stage}.description`)}
+            description={protectInput
+              ? t('modifiers.stages.input.protected', { limit: MODIFIED_BODY_MAX_BYTES / 1024 ** 2 })
+              : t(`modifiers.stages.${stage}.description`)}
             level={4}
             title={t(`modifiers.stages.${stage}.title`)}
             titleId={heading}

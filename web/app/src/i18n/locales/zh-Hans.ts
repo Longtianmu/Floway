@@ -822,11 +822,12 @@ const zhHansCN = {
         input: {
           title: '输入处理',
           description: '在审核前，逐段精简文本或遮蔽敏感内容。',
+          protected: '启用后，对话请求不得超过 {{limit, number}} MiB。网关不再捕获原始请求或临时存储输入原文。',
           hint: '返回处理后的文本。使用 compact 限制长度，使用 replace 将正则匹配项替换为指定文本，或使用 ctx.mask 生成可还原的占位符。',
         },
         request: {
           title: '请求审核',
-          description: '检查合并后的文本，决定放行或拒绝请求。',
+          description: '审核合并后的文本，包括对话历史。',
           hint: '返回空字符串放行请求，或返回提示信息拒绝请求。当模型回答“是”时，ctx.decision(model, text, question) 返回 true。',
         },
         output: {
@@ -855,6 +856,7 @@ const zhHansCN = {
         new: '新建修改器',
         edit: '编辑修改器',
         restore: '同时在响应处理阶段添加“还原占位符”',
+        decision: '实际审核使用调用者的模型权限和额度。审核失败时，网关会终止请求。',
         draft: '更改只保留在草稿中，保存流程后才会生效。',
       },
       fields: {
@@ -889,7 +891,7 @@ const zhHansCN = {
       },
       preview: {
         title: '试运行',
-        description: '用示例文本测试草稿。预览会回显处理后的输入并模拟 Decision 结果，不调用真实模型。',
+        description: '模拟非流式 Responses 请求。预览会回显处理后的输入并模拟 Decision 结果，不调用真实模型。',
         text: '示例文本',
         model: '请求模型 ID（可选）',
         example: '请将报告发送给 alex@example.com。',
@@ -913,6 +915,9 @@ const zhHansCN = {
         limit: '此流程已达到 {{count, number}} 个修改器的上限。',
         name: '请输入名称。',
         expression: '请输入 CEL 表达式。',
+        model: '请选择或输入 Decision 模型 ID。',
+        missing: '请补上缺失的参数（{{keys}}），或在表达式中移除对它们的引用。',
+        paramValue: '请输入参数值。',
         paramKey: '请使用非保留名称，以英文字母或下划线开头，最多 64 个英文字母、数字或下划线。',
         duplicate: '参数名已被使用。',
       },

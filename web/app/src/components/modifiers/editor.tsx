@@ -15,6 +15,7 @@ import {
   DialogShell,
   Dropdown,
   Input,
+  OutcomeMessageBar,
   SectionHeader,
   Switch,
   TWO_COLUMN_FORM_CLASS,
@@ -32,17 +33,20 @@ interface Param {
 
 const knownKeys = ['limit', 'message', 'keyword', 'question', 'model', 'pattern', 'replacement', 'label'] as const;
 const isKnownKey = (key: string): key is (typeof knownKeys)[number] => knownKeys.some(name => name === key);
-const isMask = (modifier: Modifier) => MODIFIER_TEMPLATES.some(template =>
-  template.id === 'mask' && template.expression === modifier.expression && modifier.stage === template.stage);
 
-function ParamField({ decisionModels, onChange, param }: {
+function ParamField({ decisionModels, error, onChange, param }: {
   decisionModels: readonly string[];
+  error: string | undefined;
   onChange: (value: string) => void;
   param: Param;
 }) {
   const { key, value } = param;
   const { t } = useTranslation();
-  return <Field label={isKnownKey(key) ? t(`modifiers.params.${key}`) : t('modifiers.fields.value')}>
+  return <Field
+    label={isKnownKey(key) ? t(`modifiers.params.${key}`) : t('modifiers.fields.value')}
+    validationMessage={error}
+    validationState={error ? 'error' : 'none'}
+  >
     {key === 'model'
       ? <Combobox
           className="font-mono"
@@ -92,7 +96,14 @@ export function ModifierEditor({ adding, allowRestore, decisionModels, initial, 
     onClose,
     values: { name, stage, enabled, expression, restore, params },
   });
-  const canPair = allowRestore && isMask({ ...initial, stage, expression });
+  const template = MODIFIER_TEMPLATES.find(item => item.stage === stage && item.expression === expression.trim());
+  const canPair = allowRestore && template?.id === 'mask';
+  const keys = Object.keys(template?.params ?? {});
+  const missing = keys.filter(key => !params.some(item => item.key === key));
+  const valueIssue = ({ key, value }: Param) => {
+    if (!keys.includes(key) || key === 'replacement' || value.trim()) return;
+    return t(key === 'model' ? 'modifiers.errors.model' : 'modifiers.errors.paramValue');
+  };
   const update = (entry: Param, patch: Partial<Pick<Param, 'key' | 'value'>>) =>
     setParams(params.map(param => param.id === entry.id ? { ...param, ...patch } : param));
   const keyIssue = (param: Param) => !MODIFIER_PARAM_NAME.test(param.key)
@@ -103,7 +114,7 @@ export function ModifierEditor({ adding, allowRestore, decisionModels, initial, 
 
   const submit = () => {
     setSubmitted(true);
-    if (!name.trim() || !expression.trim() || params.some(keyIssue)) return;
+    if (!name.trim() || !expression.trim() || params.some(keyIssue) || missing.length || params.some(valueIssue)) return;
     onApply({
       id: initial.id, name: name.trim(), stage, enabled, expression: expression.trim(),
       params: Object.fromEntries(params.map(({ key, value }) => [key, value])),
@@ -180,7 +191,12 @@ export function ModifierEditor({ adding, allowRestore, decisionModels, initial, 
             />
           </Field>
           <div className="min-w-0 max-[540px]:col-span-2">
-            <ParamField decisionModels={decisionModels} onChange={value => update(entry, { value })} param={entry} />
+            <ParamField
+              decisionModels={decisionModels}
+              error={submitted ? valueIssue(entry) : undefined}
+              onChange={value => update(entry, { value })}
+              param={entry}
+            />
           </div>
           <TooltipIconButton
             className="mt-6 max-[540px]:col-start-2 max-[540px]:row-start-1"
@@ -191,7 +207,9 @@ export function ModifierEditor({ adding, allowRestore, decisionModels, initial, 
           />
         </div>;
       })}
+      {submitted && missing.length > 0 && <OutcomeMessageBar>{t('modifiers.errors.missing', { keys: missing.join(', ') })}</OutcomeMessageBar>}
     </section>
+    {template?.id === 'decision' && <OutcomeMessageBar intent="info">{t('modifiers.editor.decision')}</OutcomeMessageBar>}
     {canPair && <Checkbox checked={restore} label={t('modifiers.editor.restore')} onChange={(_, data) => setRestore(data.checked === true)} />}
     <div className="grid gap-1 min-w-0">
       <Switch checked={enabled} label={t('modifiers.fields.enabled')} onChange={(_, data) => setEnabled(data.checked)} />

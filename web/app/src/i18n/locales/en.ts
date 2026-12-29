@@ -828,11 +828,12 @@ const en = {
         input: {
           title: 'Input',
           description: 'Shorten or mask each text block before review.',
+          protected: 'Input modifiers limit chat requests to {{limit, number}} MiB and disable raw request capture and temporary storage of the original text.',
           hint: 'Return the new text. Use compact for length limits, replace for literal substitutions with a regex, or ctx.mask for reversible placeholders.',
         },
         request: {
           title: 'Request review',
-          description: 'Check the combined text and allow or reject the request.',
+          description: 'Review the combined text, including conversation history.',
           hint: 'Return an empty string to allow the request or a message to reject it. ctx.decision(model, text, question) returns true when the model answers yes.',
         },
         output: {
@@ -861,6 +862,7 @@ const en = {
         new: 'New modifier',
         edit: 'Edit modifier',
         restore: 'Also add Restore placeholders to the response stage',
+        decision: 'Live reviews use the caller’s model access and quota. If the review fails, the request stops.',
         draft: 'Changes stay in this draft until you save the flow.',
       },
       fields: {
@@ -895,7 +897,7 @@ const en = {
       },
       preview: {
         title: 'Test flow',
-        description: 'Try the draft on sample text. The preview echoes the input and simulates Decision results without calling a model.',
+        description: 'Preview a non-streaming Responses request. The test echoes the input and simulates Decision results without calling a model.',
         text: 'Sample text',
         model: 'Request model ID (optional)',
         example: 'Please send the report to alex@example.com.',
@@ -920,6 +922,9 @@ const en = {
         limit: 'This flow has reached the limit of {{count, number}} modifiers.',
         name: 'Enter a name.',
         expression: 'Enter a CEL expression.',
+        model: 'Select or enter the ID of a Decision model.',
+        missing: 'Restore these parameters or update the expression to omit them — {{keys}}.',
+        paramValue: 'Enter a value for this parameter.',
         paramKey: 'Use a non-reserved name of up to 64 letters, numbers or underscores. Start with a letter or underscore.',
         duplicate: 'This parameter name is already in use.',
       },
