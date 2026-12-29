@@ -8,7 +8,9 @@ export const deploymentSchemaQuery = `SELECT
   config.backend, usage.backend, quota.observed_cycle_start, quota.hard_limit_usd, settlement.spent_usd, keys.enabled,
   u.option_overrides, responses.parent_prefix_hash, settings.settings_json,
   blobs.api_key_id, blobs.item_id, blobs.blob_index, blobs.file_key,
-  plugins.id, plugins.archive_key, plugins.manifest_json, plugins.server_status, plugins.server_compat_fingerprint
+  plugins.id, plugins.archive_key, plugins.manifest_json, plugins.server_status, plugins.server_compat_fingerprint,
+  dump_record_blobs.file_key, users.email, site_settings.offload_large_request_fields,
+  external_identities.user_id, sessions.expires_at, single_sign_on_settings.enabled
 FROM upstreams u
 CROSS JOIN upstream_models m
 CROSS JOIN upstream_manual_models manual
@@ -21,4 +23,10 @@ CROSS JOIN upstream_responses_state responses
 CROSS JOIN client_settings settings
 CROSS JOIN responses_item_blobs blobs
 CROSS JOIN plugins
+CROSS JOIN dump_record_blobs
+CROSS JOIN users
+CROSS JOIN site_settings
+CROSS JOIN external_identities
+CROSS JOIN sessions
+CROSS JOIN single_sign_on_settings
 LIMIT 0`;

@@ -1,10 +1,11 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { i18n, setLanguage } from '../../src/i18n';
 import DashboardSettings from '../../src/routes/dashboard-settings';
 import { useAuthStore } from '../../src/stores/auth-store';
+import { testSessionUser } from '../test-session';
 import { type ClientSettingsOverrides, defaultUserPreferences } from '@floway-dev/gateway-contracts';
 import { stubLocalStorage } from '@floway-dev/web-lib/testing';
 import { OutcomeToastProvider } from '@floway-dev/web-ui';
@@ -13,25 +14,26 @@ import { renderInApp } from '@floway-dev/web-winui/testing';
 
 stubLocalStorage();
 
-const user = {
-  id: 1,
-  username: 'admin',
-  isAdmin: true,
-  canViewPermissions: true,
-  canViewUpstreams: true,
-  preferences: { ...defaultUserPreferences, foldSmallSeries: true },
-};
+const user = testSessionUser({ email: 'admin@example.com', preferences: { ...defaultUserPreferences, foldSmallSeries: true } });
+
+function TestDashboardOutlet() {
+  const sessionUser = useAuthStore(state => state.session!.user);
+  return <OutcomeToastProvider><Outlet context={{ user: sessionUser }} /></OutcomeToastProvider>;
+}
 
 const renderPage = (
   clientSettings: { global: ClientSettingsOverrides; user: ClientSettingsOverrides } = { global: {}, user: {} },
+  account = user,
 ) => {
+  useAuthStore.getState().primeFromLogin({ token: 'session', user: account });
   const loaderData = { clientSettings, clientSettingsError: null };
   return renderInApp(<RouterProvider router={createMemoryRouter([
     {
-      path: '/dashboard/settings',
-      element: <OutcomeToastProvider>
-        <DashboardSettings loaderData={loaderData} matches={[] as never} params={{}} />
-      </OutcomeToastProvider>,
+      element: <TestDashboardOutlet />,
+      children: [{
+        path: '/dashboard/settings',
+        element: <DashboardSettings loaderData={loaderData} matches={[] as never} params={{}} />,
+      }],
     },
   ], { initialEntries: ['/dashboard/settings'] })} />);
 };
@@ -39,18 +41,23 @@ const renderPage = (
 const reload = vi.fn();
 
 beforeEach(async () => {
+  // happy-dom leaves document.body at 0x0, which Tabster treats as a hidden
+  // iframe so Dialog autofocus never reaches the input to activate its modalizer.
+  vi.spyOn(HTMLBodyElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1280, 800));
   window.localStorage.clear();
   reload.mockReset();
   mirrorTesting.setReloadHandler(reload);
   mirrorTesting.resetBootState(false);
   await setLanguage('en');
   useAuthStore.getState().clear();
-  useAuthStore.getState().primeFromLogin({ token: 'session', user });
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
-describe('preference form', () => {
+describe('dashboard settings', () => {
   it('persists appearance preferences immediately on selection without a save button', async () => {
     const fetch = vi.fn(async () => Response.json({ preferences: { ...defaultUserPreferences, quotaDisplay: 'used', foldSmallSeries: true } }));
     vi.stubGlobal('fetch', fetch);
@@ -71,16 +78,99 @@ describe('preference form', () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
-  it('omits a description on Language and places Client settings between Security and Developer', () => {
-    renderPage();
+  it('renders the account hero, unified Account section, and Client settings before Developer', () => {
+    const { container } = renderPage();
+
+    const heroName = screen.getByRole('heading', { level: 2, name: user.username });
+    expect(heroName.parentElement?.children).toHaveLength(3);
+    expect(heroName.parentElement?.textContent).toContain('admin@example.com');
+    expect(heroName.parentElement?.textContent).toContain(i18n.t('directory.users.role.admin'));
+    const avatar = container.querySelector<HTMLElement>('.fui-Avatar');
+    expect(avatar?.style.getPropertyValue('--floway-person-picture-size')).toBe('92px');
+
     expect(screen.queryByText(/Language used by the dashboard/i)).toBeNull();
     const headings = screen.getAllByRole('heading', { level: 4 }).map(node => node.textContent);
     expect(headings).toEqual([
+      i18n.t('settings.account.account'),
       i18n.t('settings.account.appearance'),
-      i18n.t('settings.account.security'),
       i18n.t('settings.client.titles.user'),
       i18n.t('settings.account.developer'),
     ]);
+  });
+
+  it('omits the email line from the hero when unset and shows Standard user for non-admins', () => {
+    renderPage(undefined, testSessionUser({ email: null, isAdmin: false, username: 'operator' }));
+
+    const heroName = screen.getByRole('heading', { level: 2, name: 'operator' });
+    expect(heroName.parentElement?.children).toHaveLength(2);
+    expect(heroName.parentElement?.textContent).toContain(i18n.t('directory.users.role.standard'));
+    expect(screen.getByText(i18n.t('settings.account.email.notSet'))).toBeTruthy();
+  });
+
+  it('shows single sign-on info and avatar-only email description for an externally authenticated account', () => {
+    renderPage(undefined, { ...user, hasExternalIdentity: true });
+
+    expect(screen.queryByText(i18n.t('settings.account.password.title'))).toBeNull();
+    expect(screen.getByText(i18n.t('settings.account.singleSignOn.title'))).toBeTruthy();
+    expect(screen.getByText(i18n.t('settings.account.email.descriptionSso'))).toBeTruthy();
+  });
+
+  it('edits and clears own email through the Email dialog via PATCH /api/users/me/email', async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({ email: 'new-admin@example.com' }))
+      .mockResolvedValueOnce(Response.json({ email: null }));
+    vi.stubGlobal('fetch', fetch);
+    renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('settings.account.email.title') }));
+    const dialog = await screen.findByRole('dialog');
+    const input = within(dialog).getByLabelText<HTMLInputElement>(i18n.t('settings.account.email.title'));
+    const saveButton = within(dialog).getByRole<HTMLButtonElement>('button', { name: i18n.t('settings.account.email.save') });
+    expect(input.value).toBe('admin@example.com');
+    expect(saveButton.disabled).toBe(true);
+
+    fireEvent.change(input, { target: { value: '  New-Admin@Example.COM  ' } });
+    expect(saveButton.disabled).toBe(false);
+    fireEvent.click(saveButton);
+
+    await waitFor(() => expect(useAuthStore.getState().session!.user.email).toBe('new-admin@example.com'));
+    const firstCall = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(new URL(firstCall[0], 'http://localhost').pathname).toBe('/api/users/me/email');
+    expect(firstCall[1].method).toBe('PATCH');
+    expect(JSON.parse(String(firstCall[1].body))).toEqual({ email: 'new-admin@example.com' });
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const updatedHero = await screen.findByRole('heading', { level: 2, name: user.username });
+    expect(updatedHero.parentElement?.textContent).toContain('new-admin@example.com');
+
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('settings.account.email.title') }));
+    const clearDialog = await screen.findByRole('dialog');
+    const clearInput = within(clearDialog).getByLabelText<HTMLInputElement>(i18n.t('settings.account.email.title'));
+    fireEvent.change(clearInput, { target: { value: '   ' } });
+    fireEvent.click(within(clearDialog).getByRole('button', { name: i18n.t('settings.account.email.save') }));
+
+    await waitFor(() => expect(useAuthStore.getState().session!.user.email).toBeNull());
+    const secondCall = fetch.mock.calls[1] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(secondCall[1].body))).toEqual({ email: null });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const clearedHero = await screen.findByRole('heading', { level: 2, name: user.username });
+    expect(clearedHero.parentElement?.children).toHaveLength(2);
+    expect(screen.getByText(i18n.t('settings.account.email.notSet'))).toBeTruthy();
+  });
+
+  it('keeps the Email dialog open and shows server errors on refusal', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'Email already in use' }, { status: 409 })));
+    renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('settings.account.email.title') }));
+    const dialog = await screen.findByRole('dialog');
+    const input = within(dialog).getByLabelText<HTMLInputElement>(i18n.t('settings.account.email.title'));
+    fireEvent.change(input, { target: { value: 'taken@example.com' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: i18n.t('settings.account.email.save') }));
+
+    await waitFor(() => expect(screen.getByText('Email already in use')).toBeTruthy());
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(useAuthStore.getState().session!.user.email).toBe('admin@example.com');
   });
 
   it('saves user client settings overrides via PUT /api/users/me/client-settings', async () => {

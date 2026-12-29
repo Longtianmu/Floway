@@ -11,7 +11,7 @@ import { handle as upstreamsNewHandle } from '../../src/routes/dashboard-provide
 import { isDashboardWorkspaceHandle, readDashboardSubpageRoot } from '../../src/routes/dashboard-route-handle';
 import { requireDashboardAdmin, requireDashboardPermissions, requireDashboardUser } from '../../src/routes/guards';
 import { useAuthStore } from '../../src/stores/auth-store';
-import { defaultUserPreferences } from '@floway-dev/gateway-contracts';
+import { testSessionUser } from '../test-session';
 import { stubLocalStorage } from '@floway-dev/web-lib/testing';
 
 stubLocalStorage();
@@ -25,7 +25,7 @@ afterEach(() => {
 test('dashboard navigation refreshes capability fields from auth/me without eagerly syncing web plugins', async () => {
   useAuthStore.getState().primeFromLogin({
     token: 'session',
-    user: { id: 2, username: 'alice', isAdmin: false, canViewPermissions: false, canViewUpstreams: false, preferences: { ...defaultUserPreferences } },
+    user: testSessionUser({ id: 2, username: 'alice', isAdmin: false, canViewPermissions: false, canViewUpstreams: false }),
   });
   const requestedPaths: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
@@ -33,7 +33,7 @@ test('dashboard navigation refreshes capability fields from auth/me without eage
     requestedPaths.push(pathname);
     if (pathname === '/auth/me') {
       return Response.json({
-        user: { id: 2, username: 'alice', isAdmin: false, canViewPermissions: true, canViewUpstreams: true, preferences: { ...defaultUserPreferences } },
+        user: testSessionUser({ id: 2, username: 'alice', isAdmin: false }),
         viaApiKey: false,
         apiKey: null,
       });
@@ -68,7 +68,7 @@ test('parallel dashboard guards surface the same maintenance failure and retain 
   }
   expect(getSessionToken()).toBe('still-valid');
   fetch.mockResolvedValueOnce(Response.json({
-    user: { id: 2, username: 'alice', isAdmin: false, canViewPermissions: false, canViewUpstreams: true, preferences: { ...defaultUserPreferences } },
+    user: testSessionUser({ id: 2, username: 'alice', isAdmin: false, canViewPermissions: false }),
   }));
   expect(await clientLoader()).toBeNull();
   expect(useAuthStore.getState().session?.user.username).toBe('alice');

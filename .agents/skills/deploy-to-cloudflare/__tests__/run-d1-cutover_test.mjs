@@ -111,7 +111,10 @@ function scenario(t, fault = '') {
     assert.fail(`Unexpected command: ${args.join(' ')}`);
   };
   const config = { name: 'example', d1_databases: [{ binding: 'DB', database_name: 'production', database_id: dbId }] };
-  const verifyPrevious = async () => { assert.equal(current, previous); assert.deepEqual(ledger, files.slice(0, 1)); };
+  const verifyPrevious = fault === 'public-reads' ? undefined : async () => {
+    assert.equal(current, previous);
+    assert.deepEqual(ledger, files.slice(0, 1));
+  };
   return { execute: (preflightOnly = false) => runCutover({ record, directory, config, files, run, note: stage => stages.push(stage), verifyPrevious, preflightOnly }), mutations, stages };
 }
 
@@ -196,4 +199,18 @@ test('preflight performs the same production and metadata checks without changin
   await s.execute(true);
   assert.deepEqual(s.mutations, []);
   assert.deepEqual(s.stages, ['preflight']);
+});
+
+test('preflight verifies the public health and D1 readiness endpoints without admin credentials', async t => {
+  const paths = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    paths.push(url.pathname);
+    if (url.pathname === '/api/health') return Response.json({ status: 'ok', service: 'floway' });
+    if (url.pathname === '/api/deployment-readiness') return Response.json({ ready: true });
+    return new Response(null, { status: 401 });
+  });
+  const s = scenario(t, 'public-reads');
+  await s.execute(true);
+  assert.deepEqual(paths.toSorted(), ['/api/deployment-readiness', '/api/health']);
+  assert.deepEqual(s.mutations, []);
 });

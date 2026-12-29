@@ -54,7 +54,7 @@ const equal = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 async function checkPrevious(origin, revision) {
   const bootstrap = revision.startsWith('Initial binding');
   await retryRead(async () => {
-    const paths = bootstrap ? ['/api/deployment-probe'] : ['/api/health', '/api/site-settings'];
+    const paths = bootstrap ? ['/api/deployment-probe'] : ['/api/health', '/api/deployment-readiness'];
     await Promise.all(paths.map(async path => {
       const url = new URL(path, origin);
       url.searchParams.set('probe', String(Date.now()));
@@ -64,7 +64,7 @@ async function checkPrevious(origin, revision) {
         if (await response.text() !== 'Hello World' || response.headers.get('x-floway-binding-probe') !== 'DB,FILES,IMAGES,KV,EXECUTION_DO') throw new Error('Invalid binding bootstrap response');
       } else {
         const data = await response.json();
-        if (path === '/api/health' ? data?.status !== 'ok' || data.service !== 'floway' : !data || !Object.hasOwn(data, 'site_name')) {
+        if (path === '/api/health' ? data?.status !== 'ok' || data.service !== 'floway' : data?.ready !== true) {
           throw new Error(`Invalid previous Worker response at ${path}`);
         }
       }

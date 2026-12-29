@@ -19,6 +19,8 @@ const MIGRATIONS_WITH_SHARED_PREFIX: ReadonlySet<string> = new Set([
   '0103_rename_upstream_kind_and_search_backend.sql',
   '0107_remove_custom_client_profile_and_system_role_flag.sql',
   '0107_rename_custom_tool_shim_flag.sql',
+  '0123_dump_record_blobs.sql',
+  '0123_user_quota_hard_limit.sql',
 ]);
 
 test('every migration file has a unique numeric prefix', () => {

@@ -25,7 +25,7 @@ test('deployment readiness checks the bound D1 schema before and after the model
     const db = platform.env.DB;
     const env: CloudflareEnv = {
       DB: db,
-      FILES: { put: vi.fn(), get: vi.fn(), delete: vi.fn(), createMultipartUpload: vi.fn() },
+      FILES: { put: vi.fn(), head: vi.fn(), get: vi.fn(), delete: vi.fn(), createMultipartUpload: vi.fn() },
       KV: { getWithMetadata: vi.fn(), put: vi.fn() },
       IMAGES: { input: vi.fn() },
       EXECUTION_DO: { idFromName: vi.fn(), get: vi.fn() },
@@ -44,7 +44,9 @@ test('deployment readiness checks the bound D1 schema before and after the model
     expect((await fetch('/api/deployment-readiness', 'POST')).status).toBe(401);
 
     const files = (await readdir(migrationsDir)).filter(name => name.endsWith('.sql')).sort();
-    const beforeCatalog = files.filter(name => name < '0102_' || name === '0102_user_quotas.sql' || name === '0103_quota_period_usage.sql');
+    // Keep authentication current so the pre-catalog request reaches the upstream query.
+    const beforeCatalog = files.filter(name => name < '0102_' || name === '0102_user_quotas.sql' || name === '0103_quota_period_usage.sql'
+      || name === '0124_user_email.sql' || name === '0126_external_identities.sql');
     const apply = async (files: string[]) => {
       if (!db.batch) throw new Error('Floway readiness test requires D1 batch support');
       for (const name of files) {
@@ -53,7 +55,7 @@ test('deployment readiness checks the bound D1 schema before and after the model
       }
     };
     await apply(beforeCatalog);
-    const session = await new SqlRepo(db).sessions.create(1);
+    const session = await new SqlRepo(db).sessions.create(1, null);
     const listUpstreams = () => worker.fetch(new Request('https://floway.test/api/upstreams', {
       headers: { 'x-floway-session': session.id },
     }), env, ctx);
@@ -78,7 +80,7 @@ test('deployment readiness checks the bound D1 schema before and after the model
     await apply(files.filter(name => name >= blobs && name < plugins));
     await check(false);
     expect(String(errors.mock.lastCall?.[1])).toContain('no such table: plugins');
-    await apply(files.filter(name => name >= plugins));
+    await apply(files.filter(name => name >= plugins && !beforeCatalog.includes(name)));
     await check(true);
     await db.prepare('ALTER TABLE api_keys RENAME COLUMN enabled TO disabled').run();
     await check(false);

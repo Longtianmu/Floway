@@ -67,6 +67,27 @@ test('deployment validates the real model schema even when all migration filenam
   db.close();
 });
 
+test('deployment checks the schema after upgrading a database that already has the quota migration numbered 0123', () => {
+  const migrations = readdirSync(migrationsDir).filter(name => name.endsWith('.sql')).sort();
+  const { db, wrangler } = fixture(migrations);
+  const apply = (name: string) => db.exec(readFileSync(new URL(name, migrationsDir), 'utf8'));
+  const deploy = () => guardCloudflareRelease('deploy', migrations, target, wrangler);
+  const existing = migrations.filter(name => name < '0123_' || name === '0123_user_quota_hard_limit.sql');
+  existing.forEach(apply);
+  expect(deploy).toThrow('no such table: dump_record_blobs');
+  const pending = migrations.filter(name => !existing.includes(name));
+  pending.filter(name => name < '0126_').forEach(apply);
+  expect(deploy).toThrow('no such table: external_identities');
+  pending.filter(name => name >= '0126_').forEach(apply);
+  deploy();
+  db.exec('ALTER TABLE users RENAME COLUMN email TO missing_email');
+  expect(deploy).toThrow('no such column: users.email');
+  db.exec('ALTER TABLE users RENAME COLUMN missing_email TO email');
+  db.exec('ALTER TABLE site_settings RENAME COLUMN offload_large_request_fields TO missing_offload');
+  expect(deploy).toThrow('no such column: site_settings.offload_large_request_fields');
+  db.close();
+});
+
 test('a fresh D1 with no ledger allows migration only in maintenance and preserves its empty schema', () => {
   const { db, wrangler, calls } = fixture(null);
   expect(() => guardCloudflareRelease('deploy', files, target, wrangler)).toThrow(files[0]);
