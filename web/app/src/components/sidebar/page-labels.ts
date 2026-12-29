@@ -1,5 +1,6 @@
 export const pageLabelKeys: ReadonlyMap<string, string> = new Map([
   ['/dashboard/playground', 'playground.title'],
+  ['/dashboard/playground/modifiers', 'modifiers.title'],
   ['/dashboard/providers/upstreams', 'upstreams.title'],
   ['/dashboard/providers/search', 'search.title'],
   ['/dashboard/providers/proxy', 'proxies.title'],

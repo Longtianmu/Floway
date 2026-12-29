@@ -48,6 +48,7 @@ describe('translation resources', () => {
       'auth',
       'upstreams',
       'models',
+      'modifiers',
       'playground',
       'proxies',
       'search',

@@ -31,6 +31,26 @@ test('shows capability-gated management pages independently', () => {
   expect(screen.getByRole('link', { name: 'Upstreams' })).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Permissions' })).toBeTruthy();
   expect(screen.queryByRole('link', { name: 'Users' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Modifiers' })).toBeNull();
+});
+
+test('shows Modifiers below Playground only for administrators with direct access', () => {
+  const path = '/dashboard/playground/modifiers';
+  const mount = (canManageModifiers: boolean) => renderInApp(<RouterProvider router={createMemoryRouter([{
+    path,
+    Component: () => <Sidebar user={testSessionUser({ canManageModifiers })} />,
+  }], { initialEntries: [path] })} />);
+  const view = mount(false);
+  expect(screen.queryByRole('link', { name: 'Modifiers' })).toBeNull();
+  view.unmount();
+  mount(true);
+  const links = screen.getAllByRole('link');
+  const playground = screen.getByRole('link', { name: 'Playground' });
+  const modifiers = screen.getByRole('link', { name: 'Modifiers' });
+  expect(links[links.indexOf(playground) + 1]).toBe(modifiers);
+  expect(modifiers.getAttribute('href')).toBe(path);
+  expect(modifiers.getAttribute('aria-current')).toBe('page');
+  expect(playground.getAttribute('aria-current')).toBe('false');
 });
 
 test('supports desktop collapse toggle with icon-only mode and hover tooltips', async () => {

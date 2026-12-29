@@ -1,4 +1,5 @@
 import {
+  ArrowRoutingRegular,
   ChevronDownRegular,
   ChevronUpRegular,
   DeleteRegular,
@@ -31,12 +32,13 @@ import {
 } from '../components/playground/request';
 import { streamPlaygroundText } from '../components/playground/stream';
 import { useTranslation } from '../i18n/translation';
+import { useAuthStore } from '../stores/auth-store';
 import { ensureUpstreamKindsResolved } from '../upstreams';
 import type { Route } from './+types/dashboard-playground';
-import { dashboardWorkspaceHandle } from './dashboard-route-handle';
+import { dashboardWorkspaceSubpageHandle } from './dashboard-route-handle';
 import { requireDashboardSession } from './guards';
 import { sortApiKeysByName } from '@floway-dev/gateway-contracts';
-import { errorMessage, isAbortError, useMediaQuery } from '@floway-dev/web-lib';
+import { errorMessage, isAbortError, slideForwardNavigation, useMediaQuery } from '@floway-dev/web-lib';
 import {
   PageHeader,
   EmptyState,
@@ -50,6 +52,7 @@ import {
   SectionHeader,
   TooltipIconButton,
   useDialogInvocation,
+  useRouteAddress,
 } from '@floway-dev/web-ui';
 import { ScrollArea } from '@floway-dev/web-ui/scroll-area';
 import {
@@ -65,7 +68,7 @@ import {
   tokens,
 } from '@floway-dev/web-winui';
 
-export const handle = dashboardWorkspaceHandle;
+export const handle = dashboardWorkspaceSubpageHandle('/dashboard/playground');
 
 // Fluent paints a Button's icon slot from a descendant rule of its own once the
 // pointer is on it, so a colour stated on the root reaches the label and leaves
@@ -300,6 +303,8 @@ const PlaygroundMessageRow = memo(function PlaygroundMessageRow({
 
 export default function DashboardPlayground({ loaderData }: Route.ComponentProps) {
   const { t } = useTranslation();
+  const canManageModifiers = useAuthStore(({ session }) => session?.user.isAdmin && session.user.canManageModifiers);
+  const modifiers = useRouteAddress('/dashboard/playground/modifiers', undefined, slideForwardNavigation);
   const s = useStyles();
   const sortedKeys = useMemo(
     () => (loaderData.keys ? sortApiKeysByName(loaderData.keys) : null),
@@ -600,7 +605,10 @@ export default function DashboardPlayground({ loaderData }: Route.ComponentProps
   return (
     <>
       <PageHeader
-        actions={narrow ? <Button appearance="subtle" aria-label={t('playground.settings.title')} icon={<SettingsRegular />} onClick={() => setSettingsOpen(true)} /> : undefined}
+        actions={canManageModifiers || narrow ? <>
+          {canManageModifiers && <Button as="a" {...modifiers} icon={<ArrowRoutingRegular />}>{t('modifiers.title')}</Button>}
+          {narrow && <Button appearance="subtle" aria-label={t('playground.settings.title')} icon={<SettingsRegular />} onClick={() => setSettingsOpen(true)} />}
+        </> : undefined}
         title={t('playground.title')}
       />
       <section className={`h-full min-h-[560px] min-w-0 grid grid-cols-[minmax(0,1fr)_320px] ${PANE_GAP_CLASS} max-[1100px]:grid-cols-1`}>

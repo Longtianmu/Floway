@@ -6,7 +6,7 @@ import type { ApiKey } from '../../src/api/types';
 import { i18n } from '../../src/i18n';
 import DashboardPlayground, { clientLoader } from '../../src/routes/dashboard-playground';
 import { useAuthStore } from '../../src/stores/auth-store';
-import { primeDefaultSession } from '../test-session';
+import { primeDefaultSession, testSessionUser } from '../test-session';
 import { renderInApp } from '@floway-dev/web-winui/testing';
 
 const makeKey = (id: string, name: string, suffix: string): ApiKey => ({
@@ -24,6 +24,16 @@ const makeKey = (id: string, name: string, suffix: string): ApiKey => ({
 afterEach(() => {
   useAuthStore.getState().clear();
   vi.unstubAllGlobals();
+});
+
+it.each([true, false])('gates the Modifiers shortcut by direct access (%s)', canManageModifiers => {
+  useAuthStore.getState().primeFromLogin({ token: 'session', user: testSessionUser({ canManageModifiers }) });
+  renderInApp(<MemoryRouter>
+    <DashboardPlayground loaderData={{ keys: [], models: [], error: null }} matches={[] as never} params={{}} />
+  </MemoryRouter>);
+  const shortcut = screen.queryByText(i18n.t('modifiers.title'));
+  if (canManageModifiers) expect(shortcut?.closest('a')?.getAttribute('href')).toBe('/dashboard/playground/modifiers');
+  else expect(shortcut).toBeNull();
 });
 
 describe('playground API key ordering', () => {

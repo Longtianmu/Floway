@@ -30,6 +30,11 @@ export const requireDashboardAdmin = async (): Promise<void> => {
   if (!(await requireAdmin())) throw redirect(OPERATOR_LANDING);
 };
 
+export const requireDashboardModifiers = async (): Promise<void> => {
+  const user = await requireDashboardUser();
+  if (!user.isAdmin || !user.canManageModifiers) throw redirect(OPERATOR_LANDING);
+};
+
 export const requireDashboardPermissions = async (): Promise<AuthUser> => {
   const user = await requireDashboardUser();
   if (!user.canViewPermissions) throw redirect(OPERATOR_LANDING);

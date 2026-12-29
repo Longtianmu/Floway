@@ -7,6 +7,7 @@ export const testSessionUser = (overrides: Partial<AuthUser> = {}): AuthUser => 
   username: 'admin',
   email: null,
   isAdmin: true,
+  canManageModifiers: overrides.isAdmin ?? true,
   canViewPermissions: true,
   canViewUpstreams: true,
   hasExternalIdentity: false,

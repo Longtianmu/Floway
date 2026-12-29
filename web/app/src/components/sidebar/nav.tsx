@@ -305,6 +305,7 @@ export function Sidebar({
     .map(group => ({
       ...group,
       items: group.items.filter(item => (!item.adminOnly || user.isAdmin)
+        && (!item.modifiers || user.canManageModifiers)
         && (!item.permissions || user.canViewPermissions)
         && (!item.upstreams || user.canViewUpstreams)),
     }))

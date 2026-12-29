@@ -3,6 +3,7 @@ import {
   Chat24Color,
   Clipboard24Color,
   Cloud24Color,
+  CodeBlock24Color,
   Database24Color,
   DataPie24Color,
   DocumentText24Color,
@@ -25,6 +26,7 @@ export interface DashboardPage {
   adminOnly?: boolean;
   permissions?: boolean;
   upstreams?: boolean;
+  modifiers?: boolean;
 }
 
 export interface NavGroup {
@@ -44,6 +46,7 @@ export const navGroups: NavGroup[] = [
   {
     items: [
       { to: '/dashboard/playground', labelKey: 'playground.title', icon: Chat24Color },
+      { to: '/dashboard/playground/modifiers', labelKey: 'modifiers.title', icon: CodeBlock24Color, adminOnly: true, modifiers: true },
     ],
   },
   {
@@ -92,4 +95,6 @@ export const accountPage: DashboardPage = {
   icon: Person24Color,
 };
 
-export const dashboardPages: DashboardPage[] = [...navGroups.flatMap(group => group.items), accountPage];
+// A parent and a subpage can both have their own navigation item.
+export const dashboardPages: DashboardPage[] = [...navGroups.flatMap(group => group.items), accountPage]
+  .sort((left, right) => right.to.length - left.to.length);
