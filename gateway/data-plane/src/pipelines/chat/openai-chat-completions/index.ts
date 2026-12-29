@@ -21,6 +21,7 @@ import {
   createUnwrapAffinityStage,
 } from '../common/index.ts';
 import { geminiGenerateContentTarget } from '../gemini-generate-content/target.ts';
+import { createModifierInputStage, createModifierOutputStage, createModifierRequestStage } from '../modifiers/stages.ts';
 import { openaiResponsesTarget } from '../openai-responses/target.ts';
 import {
   projectOpenAIChatCompletionsAffinityIngress,
@@ -62,12 +63,14 @@ export const openaiChatCompletionsRoute = defineHttpRoute(
     response: INBOUND_HTTP_RESPONSE,
     stages: [
       parseOpenAIChatCompletionsHttpStage,
+      createModifierInputStage('openaiChatCompletions'),
       encodeHttpStage,
       encodeOpenAIChatCompletionsResponseStage,
       createInboundEarlyStreamStage('openaiChatCompletions', {
         toErrorEvent: operationErrorToOpenAIErrorEvent,
       }),
       collectOpenAIChatCompletionsStreamStage,
+      createModifierOutputStage('openaiChatCompletions'),
       createStampResponseIdStage('openaiChatCompletions', {
         generateId: () => `chatcmpl-${encodeHex(crypto.getRandomValues(new Uint8Array(16)))}`,
         stampEvent: (event, id) => (isOpenAIChatCompletionsErrorEvent(event) ? event : { ...event, id }),
@@ -82,6 +85,7 @@ export const openaiChatCompletionsRoute = defineHttpRoute(
         unwrap: (payload, scope) => unwrapOpenAIChatCompletionsAffinity(payload, affinityCodecFor(scope.services.auth)),
         routingUnavailableError: openaiChatCompletionsRoutingUnavailableError,
       }),
+      createModifierRequestStage('openaiChatCompletions'),
       applyTranslationDumpStage,
       runFailoverStage,
       createProjectAffinityIngressStage('openaiChatCompletions', {

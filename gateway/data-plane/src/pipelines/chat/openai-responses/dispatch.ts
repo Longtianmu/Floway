@@ -14,6 +14,7 @@ import {
   createUnwrapAffinityStage,
 } from '../common/index.ts';
 import { geminiGenerateContentTarget } from '../gemini-generate-content/target.ts';
+import { createModifierRequestStage } from '../modifiers/stages.ts';
 import { openaiChatCompletionsTarget } from '../openai-chat-completions/target.ts';
 import {
   projectOpenAIResponsesAffinityIngress,
@@ -51,6 +52,7 @@ export const openaiResponsesRoutingStages = (namePrefix?: string) => [
     unwrap: (payload, scope) => unwrapOpenAIResponsesAffinity(payload, affinityCodecFor(scope.services.auth)),
     routingUnavailableError: openaiResponsesRoutingUnavailableError,
   }),
+  createModifierRequestStage('openaiResponses'),
   applyTranslationDumpStage,
   runFailoverStage,
   createProjectAffinityIngressStage('openaiResponses', {

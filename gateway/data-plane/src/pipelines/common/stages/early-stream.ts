@@ -65,11 +65,11 @@ const waitForCallOrTimeout = <T>(
 };
 
 type SettledOrAborted<T> =
-  | { readonly kind: 'settled'; readonly outcome: Result<T, unknown> }
+  | { readonly kind: 'settled'; readonly outcome: T }
   | { readonly kind: 'aborted' };
 
 const waitForCallOrAbort = <T>(
-  settledCall: Promise<Result<T, unknown>>,
+  settledCall: Promise<T>,
   signal: AbortSignal,
 ): Promise<SettledOrAborted<T>> => {
   if (signal.aborted) return Promise.resolve({ kind: 'aborted' });
@@ -119,6 +119,20 @@ const createEarlyStreamRunner = <TEvent>(
     }
   > => {
     const settledCall: Promise<Result<TRes, unknown>> = call.then(ok, err);
+    // A pending review can still return an HTTP rejection. Start the grace
+    // period only after approval, or pass an earlier error straight through.
+    const approval = scope.services.modifiers?.readyForEarlyStream;
+    if (approval) {
+      const beforeReview = await waitForCallOrAbort(Promise.race([settledCall, approval]), scope.signal);
+      if (beforeReview.kind === 'aborted') {
+        scope.cancel(call);
+        return { kind: 'aborted', response: err(abortedOperationError(scope.signal)) };
+      }
+      if (beforeReview.outcome !== undefined) {
+        if (!beforeReview.outcome.ok) throw beforeReview.outcome.error;
+        return { kind: 'passthrough', value: beforeReview.outcome.value };
+      }
+    }
     const grace = await waitForCallOrTimeout(settledCall, scope.signal, EARLY_STREAM_GRACE_PERIOD_MS);
     if (grace.kind === 'aborted') {
       scope.cancel(call);

@@ -14,6 +14,7 @@ import {
   createProjectAffinityIngressStage,
   createUnwrapAffinityStage,
 } from '../../common/index.ts';
+import { createModifierInputStage } from '../../modifiers/stages.ts';
 import {
   projectGeminiGenerateContentAffinityIngress,
   unwrapGeminiGenerateContentAffinity,
@@ -51,6 +52,7 @@ export const geminiGenerateContentCountTokensPipeline = compose({
   response: INBOUND_HTTP_RESPONSE,
   stages: [
     parseGeminiGenerateContentCountTokensHttpStage,
+    createModifierInputStage('geminiGenerateContentCountTokens'),
     encodeHttpStage,
     encodeGeminiGenerateContentCountTokensResponseStage,
     createResolveCandidatesStage({

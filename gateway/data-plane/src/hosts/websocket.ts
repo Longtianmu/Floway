@@ -12,6 +12,7 @@ import {
   type InboundWebSocketResponse,
   type ReauthenticateResult,
 } from '../pipelines/common/index.ts';
+import { loadModifierTurn } from '../shared/modifiers.ts';
 import { stripFlowayAuthHeaders, webHeaderPairs } from './http.ts';
 import {
   ConnectionInboundPackPool,
@@ -21,6 +22,7 @@ import {
   isInboundOffloadEnabled,
   WEBSOCKET_INBOUND_PACK_STAGE_GRACE_MS,
 } from './lib/inbound-offload.ts';
+import { MODIFIED_BODY_MAX_BYTES } from '@floway-dev/gateway-contracts';
 import { createOnDemandDialFactory } from '@floway-dev/gateway-dial';
 import { DumpAccumulator } from '@floway-dev/gateway-dump';
 import {
@@ -28,6 +30,7 @@ import {
   backgroundSchedulerFromContext,
   gatewayRuntimeBindingsFromContext,
   getRuntimeLocation,
+  ModifierLimitError,
   resolveAuthenticatedApiKey,
   webSocketUpgradeResolver,
   type AuthedContext,
@@ -250,6 +253,7 @@ export const servePipelineWebSocket = async (
           apiKey: resolved.apiKey,
           upstreamIds: resolved.apiKey.upstreamIds,
           clientSettings: resolved.clientSettings,
+          modifiersEnabled: resolved.modifiersEnabled,
         },
       };
     },
@@ -260,7 +264,11 @@ export const servePipelineWebSocket = async (
       startedAt,
       gracefulInterrupt,
     }): Promise<BeginWebSocketJsonTurnResult> => {
-      const dump = auth.apiKey.dumpRetentionSeconds === null
+      const modifiers = auth.modifiersEnabled === false ? undefined : await loadModifierTurn(bindings.repo);
+      if (modifiers?.protectsInput && webSocketMessageUtf8ReachesThreshold(message, MODIFIED_BODY_MAX_BYTES + 1)) {
+        throw new ModifierLimitError('input');
+      }
+      const dump = modifiers?.protectsInput || auth.apiKey.dumpRetentionSeconds === null
         ? null
         : new DumpAccumulator(
             auth.apiKey,
@@ -277,7 +285,7 @@ export const servePipelineWebSocket = async (
             },
           );
 
-      const shouldOffload = spillSchema !== undefined
+      const shouldOffload = !modifiers?.protectsInput && spillSchema !== undefined
         && webSocketMessageUtf8ReachesThreshold(message, INBOUND_OFFLOAD_BODY_THRESHOLD_BYTES)
         && await isInboundOffloadEnabled(bindings.repo);
 
@@ -372,6 +380,7 @@ export const servePipelineWebSocket = async (
 
       const services = createGatewayServices({
         auth,
+        modifiers,
         startedAt,
         runtimeLocation,
         bindings: { ...bindings, fileStore: connectionPackPool.fileStore },

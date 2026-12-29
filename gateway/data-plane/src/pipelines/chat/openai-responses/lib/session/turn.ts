@@ -1,4 +1,5 @@
 import { protocolError, responsesContentHasherFor, type GatewayServices } from '../../../../common/index.ts';
+import { editReferencedItems } from '../../../modifiers/input.ts';
 import { openaiResponsesItemId } from '../items.ts';
 import {
   createOpenAIResponsesHttpStore,
@@ -130,6 +131,11 @@ export const resolveSessionInput = async <
     };
   }
 
+  const session = services.modifiers?.active;
+  const input = session?.hasInput && hydrated.payload.input !== expanded.payload.input
+    ? await editReferencedItems(expanded.payload.input, hydrated.payload.input, services.fileStore, session)
+    : hydrated.payload.input;
+
   // Stage user-supplied items from the original payload (not the expanded
   // `item_reference` prefix) so the next snapshot appends only new user items.
   store.stageInputItems(originalPayload.input);
@@ -138,7 +144,7 @@ export const resolveSessionInput = async <
     ok: true,
     session: {
       store,
-      hydratedPayload: hydrated.payload,
+      hydratedPayload: input === hydrated.payload.input ? hydrated.payload : { ...hydrated.payload, input },
     },
   };
 };

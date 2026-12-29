@@ -1,8 +1,10 @@
 import type { Context, Next } from 'hono';
 
+import { modifierErrorBody, modifierFailure, type ModifierInputProtocol } from '../pipelines/chat/modifiers/errors.ts';
 import {
   createGatewayServices,
   filterResponseHeaders,
+  jsonErrorHttpResponse,
   serializeBufferedHttpResponseBody,
   type DataPlaneWithUpstreamKind,
   type GatewayAuth,
@@ -12,6 +14,7 @@ import {
   type InboundHttpRequestBody,
   type InboundHttpResponse,
 } from '../pipelines/common/index.ts';
+import { loadModifierTurn } from '../shared/modifiers.ts';
 import {
   createInboundJsonSpillParser,
   createInboundMultipartStreamParser,
@@ -25,6 +28,7 @@ import {
   MultipartParseError,
   parseMultipartBytes,
 } from './lib/multipart.ts';
+import { MODIFIED_BODY_MAX_BYTES } from '@floway-dev/gateway-contracts';
 import { DumpAccumulator } from '@floway-dev/gateway-dump';
 import type { Repo } from '@floway-dev/gateway-repo';
 import {
@@ -35,6 +39,8 @@ import {
   effectiveUpstreamIdsFromContext,
   gatewayRuntimeBindingsFromContext,
   getRuntimeLocation,
+  modifiersEnabledFromContext,
+  ModifierLimitError,
   userFromContext,
   type AuthedContext,
   type AuthFailure,
@@ -223,6 +229,7 @@ const readAndParseStreamedHttpBody = async (
   dump: DumpAccumulator | null,
   repo: Repo,
   format: StreamedBodyFormat,
+  maxBytes: number,
 ): Promise<InboundBodyReadResult> => {
   let state: StreamedBodyReadState;
   if (format.initialMode === 'invalid') {
@@ -258,6 +265,10 @@ const readAndParseStreamedHttpBody = async (
       if (value.byteLength === 0) continue;
 
       bodyByteLength += value.byteLength;
+      if (bodyByteLength > maxBytes) {
+        await reader.cancel();
+        throw new ModifierLimitError('input');
+      }
       await requestDump?.write(value);
 
       if (state.kind === 'pending') {
@@ -413,6 +424,7 @@ const readAndParseInboundHttpBody = async (
   auth: GatewayAuth,
   bindings: ReturnType<typeof gatewayRuntimeBindingsFromContext>,
   spillSchema: JsonSpillSchema | undefined,
+  protectInput: boolean,
 ): Promise<InboundBodyReadResult> => {
   const rawBody = c.req.raw.body;
   if (rawBody === null) return { body: { kind: 'none' }, offload: null };
@@ -420,9 +432,13 @@ const readAndParseInboundHttpBody = async (
   const declaredLength = parseDeclaredContentLength(c.req.raw.headers.get('content-length'));
   const contentType = c.req.raw.headers.get('content-type');
   const isMultipart = contentType !== null && isMultipartFormDataMediaType(contentType);
+  if (protectInput && isMultipart) {
+    await rawBody.cancel();
+    return { body: { kind: 'invalid-multipart' }, offload: null };
+  }
   const format = isMultipart
     ? createMultipartBodyFormat(c.req.raw.signal, contentType, auth, bindings.repo, bindings.fileStore)
-    : createJsonBodyFormat(c.req.raw.signal, auth, bindings.repo, bindings.fileStore, spillSchema);
+    : createJsonBodyFormat(c.req.raw.signal, auth, bindings.repo, bindings.fileStore, protectInput ? undefined : spillSchema);
 
   return await readAndParseStreamedHttpBody(
     rawBody,
@@ -431,6 +447,7 @@ const readAndParseInboundHttpBody = async (
     dump,
     bindings.repo,
     format,
+    protectInput ? MODIFIED_BODY_MAX_BYTES : Infinity,
   );
 };
 
@@ -573,6 +590,7 @@ const launchInboundHttpCall = async (
   spillSchema: JsonSpillSchema | undefined,
   clientSignal: AbortSignal,
   onClientDisconnectRetained: () => void,
+  modifierProtocol: ModifierInputProtocol | undefined,
 ): Promise<{
   readonly call: Promise<InboundHttpResponse>;
   readonly dump: DumpAccumulator | null;
@@ -582,7 +600,11 @@ const launchInboundHttpCall = async (
   // frame so `servePipelineHttp` retains only `{ call, dump, offload }` across
   // `await call`, keeping raw buffers, strings, and parsed payloads eligible for
   // GC immediately.
-  const dump = auth.apiKey.dumpRetentionSeconds === null
+  const modifiers = modifierProtocol !== undefined && modifiersEnabledFromContext(c)
+    ? await loadModifierTurn(bindings.repo)
+    : undefined;
+  const protectInput = modifiers?.protectsInput ?? false;
+  const dump = protectInput || auth.apiKey.dumpRetentionSeconds === null
     ? null
     : new DumpAccumulator(
         auth.apiKey,
@@ -601,11 +623,12 @@ const launchInboundHttpCall = async (
 
   let offload: InboundOffloadSession | null = null;
   try {
-    const read = await readAndParseInboundHttpBody(c, dump, auth, bindings, spillSchema);
+    const read = await readAndParseInboundHttpBody(c, dump, auth, bindings, spillSchema, protectInput);
     offload = read.offload;
 
     const services = createGatewayServices({
       auth,
+      modifiers,
       startedAt,
       runtimeLocation,
       bindings: offload === null ? bindings : { ...bindings, fileStore: offload.fileStore },
@@ -639,6 +662,7 @@ export const servePipelineHttp = async (
   options: {
     readonly entry: CompiledPipeline<InboundHttpRequest, InboundHttpResponse, GatewayServices>;
     readonly renderHostError: HostErrorRenderer;
+    readonly modifierProtocol?: ModifierInputProtocol | undefined;
     readonly spillSchema?: JsonSpillSchema;
     readonly withUpstreamKind?: DataPlaneWithUpstreamKind;
   },
@@ -723,6 +747,7 @@ export const servePipelineHttp = async (
       options.spillSchema,
       clientAbortController.signal,
       () => { clientDisconnectRetained = true; },
+      options.modifierProtocol,
     ));
     res = await call;
   } catch (error) {
@@ -737,6 +762,10 @@ export const servePipelineHttp = async (
       return new Response(null, { status: 499 });
     }
 
+    if (error instanceof ModifierLimitError && options.modifierProtocol !== undefined) {
+      const failure = modifierFailure(error);
+      return renderBufferedInboundHttpResponse(jsonErrorHttpResponse(failure.status, modifierErrorBody(options.modifierProtocol, failure)));
+    }
     const panicRes = options.renderHostError({ kind: 'panic', error });
     const { head: panicHead, body: panicBody } = panicRes['inbound.http.response'];
     if (panicBody.kind === 'sse') {

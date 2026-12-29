@@ -9,6 +9,8 @@ import {
   type WebSocketSessionContext,
 } from '../../../../common/index.ts';
 import { getCompiledDataPlane } from '../../../../compiled.ts';
+import { modifierErrorBody, modifierFailure } from '../../../modifiers/errors.ts';
+import { prepareModifierInput } from '../../../modifiers/stages.ts';
 import {
   openaiResponsesDispatchTail,
   openaiResponsesRoutingStages,
@@ -39,6 +41,7 @@ import {
   type ActiveOpenAIResponsesTurnState,
 } from './stream.ts';
 import type { DumpAccumulator } from '@floway-dev/gateway-dump';
+import { ModifierRuntimeError } from '@floway-dev/gateway-runtime';
 import type { WebSocketMessage } from '@floway-dev/http';
 import type { TextValue } from '@floway-dev/json-shared';
 import {
@@ -154,7 +157,7 @@ export const runOpenAIResponsesWebSocketTurn = async (options: {
         return;
       }
       requestedModelId = frame.modelId;
-      payload = frame.payload;
+      payload = await prepareModifierInput('openaiResponses', requestedModelId, true, frame.payload, turnServices);
     }
 
     previousResponseId = payload.previous_response_id ?? undefined;
@@ -199,6 +202,7 @@ export const runOpenAIResponsesWebSocketTurn = async (options: {
             reader,
             turn,
             committer,
+            modifiers: turnServices.modifiers?.active,
             resourceSources,
             requestedModelId,
             eventId,
@@ -213,6 +217,12 @@ export const runOpenAIResponsesWebSocketTurn = async (options: {
     );
   } catch (error) {
     if (connectionSignal.aborted) return;
+    if (error instanceof ModifierRuntimeError) {
+      const failure = modifierFailure(error);
+      failTurn(failure.status, normalizeErrorBody(modifierErrorBody('openaiResponses', failure), failure.status));
+      dumpStatus = failure.status;
+      return;
+    }
     const status = panicHttpStatus(error);
     failTurn(status, serverErrorEnvelope(error));
     dump?.failed(error);

@@ -21,6 +21,7 @@ import {
   createProjectAffinityIngressStage,
   createUnwrapAffinityStage,
 } from '../common/index.ts';
+import { createModifierInputStage, createModifierOutputStage, createModifierRequestStage } from '../modifiers/stages.ts';
 import { openaiChatCompletionsTarget } from '../openai-chat-completions/target.ts';
 import { openaiResponsesTarget } from '../openai-responses/target.ts';
 import { geminiGenerateContentCountTokensPipeline } from './count-tokens/index.ts';
@@ -73,12 +74,14 @@ const geminiGenerateContentGeneratePipeline = compose({
   response: INBOUND_HTTP_RESPONSE,
   stages: [
     parseGeminiGenerateContentHttpStage,
+    createModifierInputStage('geminiGenerateContent'),
     encodeHttpStage,
     encodeGeminiGenerateContentResponseStage,
     createInboundEarlyStreamStage('geminiGenerateContent', {
       toErrorEvent: operationErrorToGeminiGenerateContentErrorEvent,
     }),
     collectGeminiGenerateContentStreamStage,
+    createModifierOutputStage('geminiGenerateContent'),
     createStampResponseIdStage('geminiGenerateContent', {
       generateId: () => encodeBase64url(crypto.getRandomValues(new Uint8Array(16))),
       stampEvent: (event, id) => (isGeminiGenerateContentErrorEvent(event) ? event : { ...event, responseId: id }),
@@ -96,6 +99,7 @@ const geminiGenerateContentGeneratePipeline = compose({
       unwrap: (payload, scope) => unwrapGeminiGenerateContentAffinity(payload, affinityCodecFor(scope.services.auth)),
       routingUnavailableError: geminiGenerateContentRoutingUnavailableError,
     }),
+    createModifierRequestStage('geminiGenerateContent'),
     applyTranslationDumpStage,
     runFailoverStage,
     createProjectAffinityIngressStage('geminiGenerateContent', {

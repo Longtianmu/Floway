@@ -7,6 +7,7 @@ import {
   INBOUND_HTTP_RESPONSE,
 } from '../../common/index.ts';
 import { renderOpenAIHostError } from '../../common/lib/openai-errors.ts';
+import { createModifierInputStage, createModifierOutputStage } from '../modifiers/stages.ts';
 import {
   openaiResponsesDispatchTail,
   openaiResponsesRoutingStages,
@@ -40,12 +41,14 @@ export const openaiResponsesRoute = defineHttpRoute(
     response: INBOUND_HTTP_RESPONSE,
     stages: [
       parseOpenAIResponsesHttpStage,
+      createModifierInputStage('openaiResponses'),
       encodeHttpStage,
       encodeOpenAIResponsesResponseStage,
       createInboundEarlyStreamStage('openaiResponses', {
         toErrorEvent: operationErrorToOpenAIResponsesErrorEvent,
       }),
       collectOpenAIResponsesStreamStage,
+      createModifierOutputStage('openaiResponses'),
       completeOpenAIResponsesResourceStage,
       manageOpenAIResponsesHttpSessionStage,
       serializeOpenAIResponsesStreamItemsStage,
@@ -68,6 +71,7 @@ export const openaiResponsesCompactRoute = defineHttpRoute(
     response: INBOUND_HTTP_RESPONSE,
     stages: [
       parseOpenAIResponsesCompactHttpStage,
+      createModifierInputStage('openaiResponses'),
       encodeHttpStage,
       encodeOpenAIResponsesCompactResponseStage,
       collectOpenAIResponsesCompactStreamStage,

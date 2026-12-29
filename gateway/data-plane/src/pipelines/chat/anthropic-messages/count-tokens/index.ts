@@ -15,6 +15,7 @@ import {
   createUnwrapAffinityStage,
 } from '../../common/index.ts';
 import { geminiGenerateContentCountTokensTarget } from '../../gemini-generate-content/target.ts';
+import { createModifierInputStage } from '../../modifiers/stages.ts';
 import {
   projectAnthropicMessagesAffinityIngress,
   unwrapAnthropicMessagesAffinity,
@@ -95,6 +96,7 @@ export const anthropicMessagesCountTokensRoute = defineHttpRoute(
     response: INBOUND_HTTP_RESPONSE,
     stages: [
       parseAnthropicMessagesCountTokensHttpStage,
+      createModifierInputStage('anthropicMessagesCountTokens'),
       encodeHttpStage,
       encodeAnthropicMessagesCountTokensResponseStage,
       createResolveCandidatesStage({

@@ -5,6 +5,7 @@ import {
   wsTextMessage,
   type WebSocketSessionContext,
 } from '../../../../common/index.ts';
+import { createModifierOutputTransform } from '../../../modifiers/output.ts';
 import {
   completeOpenAIResponsesEventResource,
   completeResponseResource,
@@ -26,6 +27,7 @@ import {
   serverErrorEnvelope,
 } from './protocol.ts';
 import type { DumpAccumulator } from '@floway-dev/gateway-dump';
+import type { ModifierSession } from '@floway-dev/gateway-runtime';
 import { readSafeJsonInteger, requireNonNegativeSafeJsonInteger } from '@floway-dev/json-shared';
 import type { Result, StreamReader } from '@floway-dev/pipeline';
 import { eventFrame } from '@floway-dev/protocols/common';
@@ -81,6 +83,7 @@ export const deliverWebSocketTurnStream = async (options: {
   readonly reader: StreamReader<OpenAIResponsesStreamEventEx, OperationStreamError>;
   readonly turn: ActiveOpenAIResponsesTurnState;
   readonly committer: OpenAIResponsesTurnCommitter;
+  readonly modifiers?: ModifierSession | undefined;
   readonly resourceSources: ResponseResourceSources;
   readonly requestedModelId: string;
   readonly eventId: string | undefined;
@@ -115,6 +118,9 @@ export const deliverWebSocketTurnStream = async (options: {
   const pendingItems = new Map<number, string>();
   const completedItems = new Map<number, OpenAIResponsesOutputItemEx>();
   const sequence = createDownstreamSequence();
+  const transform = options.modifiers?.hasOutput
+    ? createModifierOutputTransform('openaiResponses', options.modifiers)
+    : undefined;
 
   let streamed = false;
   let sawSourceFailure = false;
@@ -256,45 +262,48 @@ export const deliverWebSocketTurnStream = async (options: {
               responseId: turn.responseId,
             })).event
           : item.value;
-        const event = completeOpenAIResponsesEventResource(sessionEvent, resourceSources);
+        const events = transform ? transform(sessionEvent) : [sessionEvent];
+        for (const outgoing of events) {
+          const event = completeOpenAIResponsesEventResource(outgoing, resourceSources);
 
-        dump?.frame(eventFrame(event));
+          dump?.frame(eventFrame(event));
 
-        if (event.type === 'error' || event.type === 'response.failed') {
-          sawSourceFailure = true;
-        }
-        if ('response' in event && event.response && typeof event.response === 'object') {
-          lastResponse = event.response;
-        }
-        if (event.type === 'response.created') {
-          turn.created = true;
-        }
-        if (event.type === 'response.output_item.added' && typeof event.item.id === 'string') {
-          const outputIndex = readSafeJsonInteger(event.output_index);
-          if (outputIndex !== undefined) pendingItems.set(outputIndex, event.item.id);
-        }
-        if (event.type === 'response.output_item.done') {
-          const outputIndex = requireNonNegativeSafeJsonInteger(event.output_index, 'OpenAI Responses output_index');
-          pendingItems.delete(outputIndex);
-          completedItems.set(outputIndex, event.item);
-        }
-        if (event.type === 'response.output_item.interrupted') {
-          const outputIndex = readSafeJsonInteger(event.output_index);
-          if (outputIndex !== undefined) pendingItems.delete(outputIndex);
-        }
+          if (event.type === 'error' || event.type === 'response.failed') {
+            sawSourceFailure = true;
+          }
+          if ('response' in event && event.response && typeof event.response === 'object') {
+            lastResponse = event.response;
+          }
+          if (event.type === 'response.created') {
+            turn.created = true;
+          }
+          if (event.type === 'response.output_item.added' && typeof event.item.id === 'string') {
+            const outputIndex = readSafeJsonInteger(event.output_index);
+            if (outputIndex !== undefined) pendingItems.set(outputIndex, event.item.id);
+          }
+          if (event.type === 'response.output_item.done') {
+            const outputIndex = requireNonNegativeSafeJsonInteger(event.output_index, 'OpenAI Responses output_index');
+            pendingItems.delete(outputIndex);
+            completedItems.set(outputIndex, event.item);
+          }
+          if (event.type === 'response.output_item.interrupted') {
+            const outputIndex = readSafeJsonInteger(event.output_index);
+            if (outputIndex !== undefined) pendingItems.delete(outputIndex);
+          }
 
-        if (isOpenAIResponsesTerminalEvent(event)) {
-          clearGracefulTimer();
-          turn.terminal = true;
-          terminalEvent = event;
-          continue;
-        }
+          if (isOpenAIResponsesTerminalEvent(event)) {
+            clearGracefulTimer();
+            turn.terminal = true;
+            terminalEvent = event;
+            continue;
+          }
 
-        if (!emitWsJson(ctx, sequence.renumber(event), eventId, dump)) {
-          stoppedByDownstream = true;
-          return;
+          if (!emitWsJson(ctx, sequence.renumber(event), eventId, dump)) {
+            stoppedByDownstream = true;
+            return;
+          }
+          streamed = true;
         }
-        streamed = true;
       }
     } finally {
       if (pendingNext !== null) void pendingNext.catch(() => {});

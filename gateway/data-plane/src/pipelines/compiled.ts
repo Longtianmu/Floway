@@ -10,6 +10,7 @@ import {
   anthropicMessagesRoute,
 } from './chat/anthropic-messages/index.ts';
 import { geminiGenerateContentRoute } from './chat/gemini-generate-content/index.ts';
+import type { ModifierInputProtocol } from './chat/modifiers/errors.ts';
 import { openaiChatCompletionsRoute } from './chat/openai-chat-completions/index.ts';
 import {
   openaiResponsesCompactRoute,
@@ -119,6 +120,13 @@ const compileHttpRoute = (route: GatewayHttpRoute): CompiledGatewayHttpRoute => 
   ...(route.spillSchema === undefined ? {} : { spillSchema: route.spillSchema }),
 });
 
+// Keep the pre-body privacy boundary with the compiled route, including all
+// mounts (e.g. both public and Codex-prefixed Responses endpoints).
+const compileChatRoute = (route: GatewayHttpRoute, modifierProtocol: ModifierInputProtocol) => ({
+  ...compileHttpRoute(route),
+  modifierProtocol,
+});
+
 const compileAllDataPlanePipelines = () => ({
   subRequests: {
     alphaSearch: compile(alphaSearchSubRequestPipeline),
@@ -130,12 +138,12 @@ const compileAllDataPlanePipelines = () => ({
   openaiResponsesWebSocket: compile(openaiResponsesWebSocketPipeline),
   httpRoutes: {
     alphaSearch: compileHttpRoute(alphaSearchRoute),
-    openaiChatCompletions: compileHttpRoute(openaiChatCompletionsRoute),
-    openaiResponses: compileHttpRoute(openaiResponsesRoute),
-    openaiResponsesCompact: compileHttpRoute(openaiResponsesCompactRoute),
-    anthropicMessages: compileHttpRoute(anthropicMessagesRoute),
-    anthropicMessagesCountTokens: compileHttpRoute(anthropicMessagesCountTokensRoute),
-    geminiGenerateContent: compileHttpRoute(geminiGenerateContentRoute),
+    openaiChatCompletions: compileChatRoute(openaiChatCompletionsRoute, 'openaiChatCompletions'),
+    openaiResponses: compileChatRoute(openaiResponsesRoute, 'openaiResponses'),
+    openaiResponsesCompact: compileChatRoute(openaiResponsesCompactRoute, 'openaiResponses'),
+    anthropicMessages: compileChatRoute(anthropicMessagesRoute, 'anthropicMessages'),
+    anthropicMessagesCountTokens: compileChatRoute(anthropicMessagesCountTokensRoute, 'anthropicMessagesCountTokens'),
+    geminiGenerateContent: compileChatRoute(geminiGenerateContentRoute, 'geminiGenerateContent'),
     openaiEmbeddings: compileHttpRoute(openaiEmbeddingsRoute),
     openaiCompletions: compileHttpRoute(openaiCompletionsRoute),
     openaiImagesGenerations: compileHttpRoute(openaiImagesGenerationsRoute),

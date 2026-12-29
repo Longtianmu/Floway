@@ -17,6 +17,7 @@ import {
   createUnwrapAffinityStage,
 } from '../common/index.ts';
 import { geminiGenerateContentTarget } from '../gemini-generate-content/target.ts';
+import { createModifierInputStage, createModifierOutputStage, createModifierRequestStage } from '../modifiers/stages.ts';
 import { openaiChatCompletionsTarget } from '../openai-chat-completions/target.ts';
 import { openaiResponsesTarget } from '../openai-responses/target.ts';
 import {
@@ -58,12 +59,14 @@ export const anthropicMessagesRoute = defineHttpRoute(
     response: INBOUND_HTTP_RESPONSE,
     stages: [
       parseAnthropicMessagesHttpStage,
+      createModifierInputStage('anthropicMessages'),
       encodeHttpStage,
       encodeAnthropicMessagesResponseStage,
       createInboundEarlyStreamStage('anthropicMessages', {
         toErrorEvent: operationErrorToAnthropicMessagesErrorEvent,
       }),
       collectAnthropicMessagesStreamStage,
+      createModifierOutputStage('anthropicMessages'),
       createStampResponseIdStage('anthropicMessages', {
         generateId: () => generateAnthropicId('msg'),
         stampEvent: (event, id) => (
@@ -83,6 +86,7 @@ export const anthropicMessagesRoute = defineHttpRoute(
         unwrap: (payload, scope) => unwrapAnthropicMessagesAffinity(payload, affinityCodecFor(scope.services.auth)),
         routingUnavailableError: anthropicMessagesRoutingUnavailableError,
       }),
+      createModifierRequestStage('anthropicMessages'),
       applyTranslationDumpStage,
       runFailoverStage,
       createProjectAffinityIngressStage('anthropicMessages', {

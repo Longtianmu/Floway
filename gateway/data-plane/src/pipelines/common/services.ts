@@ -1,3 +1,4 @@
+import type { ModifierTurn } from '../../shared/modifiers.ts';
 import type { OutboundWebSocketDispatchTarget } from './lib/outbound-websocket.ts';
 import type { ResolvedClientSettings } from '@floway-dev/gateway-contracts';
 import {
@@ -69,6 +70,7 @@ const createScopedResponsesSessionStore = (
 });
 
 export interface GatewayAuth {
+  readonly modifiersEnabled?: boolean;
   readonly user: User;
   readonly apiKey: ApiKey;
   readonly upstreamIds: readonly string[] | null;
@@ -82,6 +84,7 @@ export type DataPlaneWithUpstreamKind = <T>(
 ) => Promise<T>;
 
 export interface GatewayServices extends UpstreamServices {
+  readonly modifiers?: ModifierTurn;
   readonly auth: GatewayAuth;
   readonly startedAt: number;
   readonly runtimeLocation: string;
@@ -155,6 +158,7 @@ export interface GatewayWebSocketServices {
 }
 
 export const createGatewayServices = (options: {
+  readonly modifiers?: ModifierTurn | undefined;
   readonly auth: GatewayAuth;
   readonly startedAt: number;
   readonly runtimeLocation: string;
@@ -211,6 +215,7 @@ export const createGatewayServices = (options: {
 
   return {
     auth,
+    ...(options.modifiers === undefined ? {} : { modifiers: options.modifiers }),
     startedAt,
     runtimeLocation,
     http,
