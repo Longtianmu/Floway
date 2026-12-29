@@ -1,5 +1,5 @@
 import { ChevronDownRegular, ChevronUpRegular, PlayRegular } from '@fluentui/react-icons';
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { useTranslation } from '../../i18n/translation';
 import { MODIFIER_LIMITS, type Modifier, type ModifierPreviewInput, type ModifierPreviewResult, type ModifierPreviewStep } from '@floway-dev/gateway-contracts';
@@ -48,6 +48,10 @@ export function PreviewPanel({ busy, error, modifiers, onClear, onRun, preview, 
   const [text, setText] = useState(() => withoutUiTextEditorMarkers(() => t('modifiers.preview.example')));
   const [model, setModel] = useState('');
   const [decision, setDecision] = useState(false);
+  const summary = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!running && (preview || error)) summary.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [error, preview, running]);
   return <Panel role="complementary" aria-label={t('modifiers.preview.title')} className={`${PANEL_STACK_CLASS} min-w-0`}>
     <SectionHeader description={t('modifiers.preview.description')} level={3} title={t('modifiers.preview.title')} />
     <Field label={t('modifiers.preview.text')}>
@@ -68,18 +72,20 @@ export function PreviewPanel({ busy, error, modifiers, onClear, onRun, preview, 
       label={t('modifiers.preview.decision')}
       onChange={(_, data) => { setDecision(data.checked === true); onClear(); }}
     />
-    <Button
-      className="justify-self-start"
-      disabled={busy && !running}
-      disabledFocusable={running}
-      icon={<PlayRegular />}
-      onClick={() => onRun({ modifiers, text, model, decision })}
-    >{t(running ? 'modifiers.preview.running' : 'modifiers.preview.run')}</Button>
-    {error && <OutcomeMessageBar>{error}</OutcomeMessageBar>}
-    {preview && <>
-      <OutcomeMessageBar intent={preview.action === 'reject' ? 'warning' : 'success'} title={t(`modifiers.preview.${preview.action}`)}>
+    <div ref={summary} className="grid min-w-0 gap-3 scroll-mb-4" aria-busy={running}>
+      <Button
+        className="justify-self-start"
+        disabled={busy && !running}
+        disabledFocusable={running}
+        icon={<PlayRegular />}
+        onClick={() => onRun({ modifiers, text, model, decision })}
+      >{t(running ? 'modifiers.preview.running' : 'modifiers.preview.run')}</Button>
+      {error && <OutcomeMessageBar>{error}</OutcomeMessageBar>}
+      {preview && <OutcomeMessageBar className="[overflow-wrap:anywhere]" intent={preview.action === 'reject' ? 'warning' : 'success'} title={t(`modifiers.preview.${preview.action}`)}>
         {preview.message || t('modifiers.preview.count', { count: preview.steps.length })}
-      </OutcomeMessageBar>
+      </OutcomeMessageBar>}
+    </div>
+    {preview && <>
       {preview.action === 'pass' && <>
         <Field label={t('modifiers.preview.input')}><Textarea readOnly rows={3} value={preview.input} /></Field>
         <Field label={t('modifiers.preview.output')}><Textarea readOnly rows={3} value={preview.output} /></Field>

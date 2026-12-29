@@ -15,7 +15,10 @@ import {
 import { OutcomeToastProvider } from '@floway-dev/web-ui';
 import { renderInApp } from '@floway-dev/web-winui/testing';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 const simple = (name: string): Modifier => ({ id: name, name, enabled: true, stage: 'input', params: {}, expression: 'text' });
 
@@ -32,6 +35,12 @@ const renderWorkspace = (modifiers: Modifier[] = [], decisionModels = ['review-o
 };
 
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+const trackReveal = () => {
+  const spy = vi.spyOn(Element.prototype, 'scrollIntoView');
+  return (first: HTMLElement, second: HTMLElement) => spy.mock.contexts.some((element, index) =>
+    element instanceof Element && element.contains(first) && element.contains(second)
+    && (spy.mock.calls[index]?.[0] as ScrollIntoViewOptions | undefined)?.block === 'nearest');
+};
 const start = async (stage: string, preset: string) => {
   fireEvent.click(button(`Add modifier to ${stage}`));
   fireEvent.click(await screen.findByRole('menuitem', { name: preset }));
@@ -77,8 +86,10 @@ test('adding a reversible mask pairs it with an output modifier and previews the
   expect(screen.getByText(protectionNotice)).toBeTruthy();
   expect(button('Save flow').disabled).toBe(false);
   fireEvent.change(screen.getByRole('textbox', { name: 'Sample text' }), { target: { value: 'user@example.com' } });
+  const revealedTogether = trackReveal();
   fireEvent.click(button('Run preview'));
-  await screen.findByText('Request allowed');
+  const result = await screen.findByText('Request allowed');
+  expect(revealedTogether(result, button('Run preview'))).toBe(true);
   expect(saved).toBeUndefined();
   expect(trial?.modifiers.map(modifier => modifier.stage)).toEqual(['input', 'output']);
   expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Text sent to the model' }).value).toBe('<MASK>');
@@ -99,9 +110,19 @@ test('Decision rules require a model ID even when the catalog has no suggestions
   renderWorkspace([], []);
   const dialog = await start('Request review', 'Review with a Decision model');
   expect(dialog.getByText(i18n.t('modifiers.editor.decision'))).toBeTruthy();
+  const revealedTogether = trackReveal();
+  const model = dialog.getByRole('combobox', { name: 'Decision model' });
   fireEvent.click(button('Insert modifier'));
-  expect(dialog.getByText(i18n.t('modifiers.errors.model'))).toBeTruthy();
-  fireEvent.change(dialog.getByRole('combobox', { name: 'Decision model' }), { target: { value: 'named-review' } });
+  const error = dialog.getByText(i18n.t('modifiers.errors.model'));
+  expect(document.activeElement).toBe(model);
+  expect(revealedTogether(error, model)).toBe(true);
+  const another = dialog.getByRole('textbox', { name: 'Review question' });
+  another.focus();
+  fireEvent.change(another, { target: { value: 'Flag this?' } });
+  expect(document.activeElement).toBe(another);
+  fireEvent.click(button('Insert modifier'));
+  expect(document.activeElement).toBe(model);
+  fireEvent.change(model, { target: { value: 'named-review' } });
   await submit();
   expect(button('Save flow').disabled).toBe(false);
 });
@@ -117,13 +138,15 @@ test('Decision preview uses the selected model and the simulated verdict, never 
   renderWorkspace();
   const dialog = await start('Request review', 'Review with a Decision model');
   const picker = dialog.getByRole<HTMLInputElement>('combobox', { name: 'Decision model' });
-  expect(picker.value).toBe('review-one');
+  expect(picker.value).toBe('');
   fireEvent.click(picker);
   fireEvent.click(await screen.findByRole('option', { name: 'review-two' }));
   await submit();
   fireEvent.click(screen.getByRole('checkbox', { name: 'Simulate a flagged Decision result' }));
+  const revealedTogether = trackReveal();
   fireEvent.click(button('Run preview'));
-  await screen.findByText('Test rejection');
+  const verdict = await screen.findByText('Test rejection');
+  expect(revealedTogether(verdict, button('Run preview'))).toBe(true);
   expect(seen).toEqual(['/api/modifiers/preview']);
   expect(payload?.decision).toBe(true);
   expect(payload?.modifiers[0]?.params).toMatchObject({
@@ -169,9 +192,19 @@ test('a duplicate parameter cannot silently replace an existing value', async ()
   fireEvent.change(keys[1]!, { target: { value: 'limit' } });
   fireEvent.click(button('Insert modifier'));
   expect(dialog.getAllByText(i18n.t('modifiers.errors.duplicate'))).toHaveLength(2);
+  expect(document.activeElement).toBe(keys[0]);
   fireEvent.change(keys[1]!, { target: { value: 'another' } });
   await submit();
   expect(within(screen.getByRole('region', { name: 'Input' })).getByText(MODIFIER_TEMPLATES.find(template => template.id === 'compact')!.expression)).toBeTruthy();
+});
+
+test('a missing template parameter reveals the expression that depends on it', async () => {
+  renderWorkspace();
+  const dialog = await start('Input', 'Shorten long text');
+  fireEvent.click(dialog.getByRole('button', { name: 'Remove parameter limit' }));
+  fireEvent.click(button('Insert modifier'));
+  expect(dialog.getByText(i18n.t('modifiers.errors.missing', { keys: 'limit' }))).toBeTruthy();
+  expect(document.activeElement).toBe(dialog.getByRole('textbox', { name: 'CEL expression' }));
 });
 
 test('a failed preview reports the status without echoing an unstructured server response', async () => {

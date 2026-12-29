@@ -1,5 +1,5 @@
 import { AddRegular, DeleteRegular } from '@fluentui/react-icons';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import { useTranslation } from '../../i18n/translation';
 import {
@@ -12,6 +12,7 @@ import {
 import {
   Checkbox,
   Combobox,
+  CONTROL_ROW_CLASS,
   DialogShell,
   Dropdown,
   Input,
@@ -91,7 +92,9 @@ export function ModifierEditor({ adding, allowRestore, decisionModels, initial, 
   const [expression, setExpression] = useState(initial.expression);
   const [restore, setRestore] = useState(allowRestore);
   const [params, setParams] = useState<Param[]>(() => Object.entries(initial.params).map(([key, value]) => ({ key, value, id: key })));
-  const [submitted, setSubmitted] = useState(false);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const [failedSubmits, setFailedSubmits] = useState(0);
+  const submitted = failedSubmits > 0;
   const { discardConfirmation, requestClose } = useDiscardGuard({
     onClose,
     values: { name, stage, enabled, expression, restore, params },
@@ -111,10 +114,26 @@ export function ModifierEditor({ adding, allowRestore, decisionModels, initial, 
     : params.some(other => other.key === param.key && other.id !== param.id)
       ? t('modifiers.errors.duplicate')
       : undefined;
+  const expressionIssue = !expression.trim() ? t('modifiers.errors.expression')
+    : missing.length > 0 && !params.some(keyIssue)
+      ? t('modifiers.errors.missing', { keys: missing.join(', ') })
+      : undefined;
+
+  // The field's message is below its input. Reveal both, once per failed
+  // submit, so editing the next invalid value never steals focus back.
+  useLayoutEffect(() => {
+    if (!failedSubmits) return;
+    const control = nameInput.current?.form?.querySelector<HTMLElement>('input[aria-invalid="true"], textarea[aria-invalid="true"]');
+    if (!control) return;
+    control.focus({ preventScroll: true });
+    (control.closest('.fui-Field') ?? control).scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [failedSubmits]);
 
   const submit = () => {
-    setSubmitted(true);
-    if (!name.trim() || !expression.trim() || params.some(keyIssue) || missing.length || params.some(valueIssue)) return;
+    if (!name.trim() || expressionIssue || params.some(keyIssue) || params.some(valueIssue)) {
+      setFailedSubmits(count => count + 1);
+      return;
+    }
     onApply({
       id: initial.id, name: name.trim(), stage, enabled, expression: expression.trim(),
       params: Object.fromEntries(params.map(({ key, value }) => [key, value])),
@@ -138,7 +157,7 @@ export function ModifierEditor({ adding, allowRestore, decisionModels, initial, 
         validationMessage={submitted && !name.trim() ? t('modifiers.errors.name') : undefined}
         validationState={submitted && !name.trim() ? 'error' : 'none'}
       >
-        <Input autoFocus maxLength={MODIFIER_LIMITS.name} value={name} onChange={(_, data) => setName(data.value)} />
+        <Input autoFocus ref={nameInput} maxLength={MODIFIER_LIMITS.name} value={name} onChange={(_, data) => setName(data.value)} />
       </Field>
       <Field label={t('modifiers.fields.stage')}>
         <Dropdown
@@ -156,8 +175,8 @@ export function ModifierEditor({ adding, allowRestore, decisionModels, initial, 
     <Field
       hint={t(`modifiers.stages.${stage}.hint`)}
       label={t('modifiers.fields.expression')}
-      validationMessage={submitted && !expression.trim() ? t('modifiers.errors.expression') : undefined}
-      validationState={submitted && !expression.trim() ? 'error' : 'none'}
+      validationMessage={submitted ? expressionIssue : undefined}
+      validationState={submitted && expressionIssue ? 'error' : 'none'}
     >
       <Textarea
         className="font-mono"
@@ -179,9 +198,10 @@ export function ModifierEditor({ adding, allowRestore, decisionModels, initial, 
         level={4}
         title={t('modifiers.fields.params')}
       />
+      {template?.id === 'decision' && <OutcomeMessageBar intent="info">{t('modifiers.editor.decision')}</OutcomeMessageBar>}
       {params.map(entry => {
         const error = submitted ? keyIssue(entry) : undefined;
-        return <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] gap-2 items-start max-[540px]:grid-cols-[minmax(0,1fr)_auto]" key={entry.id}>
+        return <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] gap-2 items-start max-[680px]:grid-cols-[minmax(0,1fr)_auto]" key={entry.id}>
           <Field label={t('modifiers.fields.key')} validationState={error ? 'error' : 'none'} validationMessage={error}>
             <Input
               className="font-mono"
@@ -190,7 +210,7 @@ export function ModifierEditor({ adding, allowRestore, decisionModels, initial, 
               spellCheck={false}
             />
           </Field>
-          <div className="min-w-0 max-[540px]:col-span-2">
+          <div className="min-w-0 max-[680px]:col-span-2">
             <ParamField
               decisionModels={decisionModels}
               error={submitted ? valueIssue(entry) : undefined}
@@ -198,18 +218,18 @@ export function ModifierEditor({ adding, allowRestore, decisionModels, initial, 
               param={entry}
             />
           </div>
-          <TooltipIconButton
-            className="mt-6 max-[540px]:col-start-2 max-[540px]:row-start-1"
-            danger
-            icon={<DeleteRegular />}
-            label={t('modifiers.actions.removeParam', { name: entry.key })}
-            onClick={() => setParams(params.filter(param => param.id !== entry.id))}
-          />
+          {/* Align with the key control below its Field label and the gap from field.css.ts. */}
+          <div className={`flex items-center mt-[calc(var(--lineHeightBase300)+var(--spacingVerticalS))] max-[680px]:col-start-2 max-[680px]:row-start-1 ${CONTROL_ROW_CLASS}`}>
+            <TooltipIconButton
+              danger
+              icon={<DeleteRegular />}
+              label={t('modifiers.actions.removeParam', { name: entry.key })}
+              onClick={() => setParams(params.filter(param => param.id !== entry.id))}
+            />
+          </div>
         </div>;
       })}
-      {submitted && missing.length > 0 && <OutcomeMessageBar>{t('modifiers.errors.missing', { keys: missing.join(', ') })}</OutcomeMessageBar>}
     </section>
-    {template?.id === 'decision' && <OutcomeMessageBar intent="info">{t('modifiers.editor.decision')}</OutcomeMessageBar>}
     {canPair && <Checkbox checked={restore} label={t('modifiers.editor.restore')} onChange={(_, data) => setRestore(data.checked === true)} />}
     <div className="grid gap-1 min-w-0">
       <Switch checked={enabled} label={t('modifiers.fields.enabled')} onChange={(_, data) => setEnabled(data.checked)} />

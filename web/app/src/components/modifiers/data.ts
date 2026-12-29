@@ -5,15 +5,12 @@ import { withoutUiTextEditorMarkers } from '@floway-dev/web-ui-text-editor';
 
 export type Preset = ModifierTemplateId | 'custom';
 
-export const fromTemplate = (stage: ModifierStage, preset: Preset, t: TFunction, decisionModels: readonly string[]): Modifier => {
+export const fromTemplate = (stage: ModifierStage, preset: Preset, t: TFunction): Modifier => {
   const template = MODIFIER_TEMPLATES.find(item => item.id === preset);
   const params: Record<string, string> = { ...template?.params };
   return withoutUiTextEditorMarkers(() => {
     if (preset === 'limit' || preset === 'keyword' || preset === 'decision') params.message = t(`modifiers.messages.${preset}`);
-    if (preset === 'decision') {
-      params.model = decisionModels[0] ?? '';
-      params.question = t('modifiers.messages.question');
-    }
+    if (preset === 'decision') params.question = t('modifiers.messages.question');
     return {
       id: crypto.randomUUID(),
       name: t(`modifiers.templates.${preset}`),

@@ -2,7 +2,6 @@ import {
   AddRegular,
   ArrowDownload20Regular,
   ArrowReply20Regular,
-  ArrowRouting20Regular,
   Bot20Regular,
   ChevronDown12Regular,
   CodeRegular,
@@ -54,7 +53,7 @@ interface FlowProps {
 }
 
 function FlowNode({ children, icon, last }: { children: ReactNode; icon: ReactNode; last?: boolean }) {
-  return <li className="grid grid-cols-[32px_minmax(0,1fr)] gap-3 min-w-0">
+  return <li className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 min-w-0">
     <div aria-hidden className="flex flex-col items-center">
       <div className="flex items-center justify-center size-8 rounded-full bg-[var(--colorBrandBackground2)] text-[var(--colorBrandForeground1)]">{icon}</div>
       {!last && <>
@@ -104,27 +103,23 @@ function Stage({ stage, busy, modifiers, onChange, onEdit, onInsert, preview }: 
 
   return <FlowNode icon={<Icon />} last={stage === 'output'}>
     <Panel aria-labelledby={heading} className="min-w-0" role="region">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-0 flex-[1_1_160px]">
-          <SectionHeader
-            description={protectInput
-              ? t('modifiers.stages.input.protected', { limit: MODIFIED_BODY_MAX_BYTES / 1024 ** 2 })
-              : t(`modifiers.stages.${stage}.description`)}
-            level={4}
-            title={t(`modifiers.stages.${stage}.title`)}
-            titleId={heading}
-          />
-        </div>
-        <InsertMenu disabled={busy || modifiers.length >= MODIFIER_LIMITS.count} onInsert={onInsert} stage={stage} />
-      </div>
+      <SectionHeader
+        actions={<InsertMenu disabled={busy || modifiers.length >= MODIFIER_LIMITS.count} onInsert={onInsert} stage={stage} />}
+        description={protectInput
+          ? t('modifiers.stages.input.protected', { limit: MODIFIED_BODY_MAX_BYTES / 1024 ** 2 })
+          : t(`modifiers.stages.${stage}.description`)}
+        level={4}
+        title={t(`modifiers.stages.${stage}.title`)}
+        titleId={heading}
+      />
       {rows.length > 0 && <ol {...reorder.listProps('m-0 p-0 grid gap-1 min-w-0 list-none')}>
         {rows.map((row, index) => {
           const step = preview?.steps.find(item => item.id === row.id);
           return <li
             key={row.id}
-            {...reorder.itemProps(index, 'border-0 border-t border-solid border-fui-divider pt-2 min-w-0 flex flex-wrap gap-2 items-center')}
+            {...reorder.itemProps(index, 'border-0 border-t border-solid border-fui-divider pt-2 min-w-0 grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-center')}
           >
-            <div className="min-w-0 flex-[1_1_160px] flex gap-1 items-center">
+            <div className="min-w-0 flex gap-1 items-center">
               {rows.length > 1 && <ReorderHandle {...reorder.handleProps(index)} label={t('modifiers.actions.reorder', { name: row.name })} />}
               <div className="min-w-0 grid gap-1">
                 <RowTitleButton disabled={busy} onClick={() => onEdit(row)}>{row.name}</RowTitleButton>
@@ -132,9 +127,11 @@ function Stage({ stage, busy, modifiers, onChange, onEdit, onInsert, preview }: 
               </div>
             </div>
             <div className="flex items-center gap-1 ml-auto">
-              {step && <StatusBadge tone={step.action === 'reject' ? 'danger' : step.action === 'modify' ? 'accent' : 'success'}>
-                {t(`modifiers.status.${step.action}`)}
-              </StatusBadge>}
+              {step && <span className="inline-flex max-[680px]:sr-only">
+                <StatusBadge tone={step.action === 'reject' ? 'danger' : step.action === 'modify' ? 'accent' : 'success'}>
+                  {t(`modifiers.status.${step.action}`)}
+                </StatusBadge>
+              </span>}
               <Switch
                 aria-label={t('modifiers.actions.toggle', { name: row.name })}
                 checked={row.enabled}
@@ -164,8 +161,7 @@ export function ModifierFlow(props: FlowProps) {
   return <ol className="list-none m-0 p-0 min-w-0" aria-label={t('modifiers.flow')}>
     {MODIFIER_STAGES.map(stage => <Fragment key={stage}>
       {stage === 'output' && <FlowNode icon={<Bot20Regular />}>
-        <div className="flex gap-2 items-center min-h-8 text-fui-fg2">
-          <ArrowRouting20Regular aria-hidden />
+        <div className="flex items-center min-h-8 text-fui-fg2">
           <Text>{t('modifiers.upstream')}</Text>
         </div>
       </FlowNode>}

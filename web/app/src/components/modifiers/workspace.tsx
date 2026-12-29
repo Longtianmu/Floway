@@ -92,11 +92,11 @@ export function ModifierWorkspace({ catalogError, decisionModels, initial }: {
     setDraft(next);
   };
   const insert = (stage: ModifierStage, preset: Preset) => {
-    editor.open({ adding: true, modifier: fromTemplate(stage, preset, t, decisionModels) });
+    editor.open({ adding: true, modifier: fromTemplate(stage, preset, t) });
   };
   const apply = (modifier: Modifier, restore: boolean) => {
     const next = upsert(draft, modifier);
-    change(restore ? upsert(next, fromTemplate('output', 'restore', t, decisionModels)) : next);
+    change(restore ? upsert(next, fromTemplate('output', 'restore', t)) : next);
     editor.close();
   };
   const save = async () => {
@@ -132,12 +132,11 @@ export function ModifierWorkspace({ catalogError, decisionModels, initial }: {
   };
   const run = async (input: ModifierPreviewInput) => {
     if (busy) return;
-    clearPreview();
     setActive('preview');
     const result = await callApi(() => api.api.modifiers.preview.$post({ json: input }));
     setActive(null);
-    if (result.error) setPreviewError(describeError(result.error, draft, t));
-    else setPreview(result.data);
+    setPreviewError(result.error ? describeError(result.error, draft, t) : null);
+    setPreview(result.data ?? null);
   };
   const restoreTemplate = MODIFIER_TEMPLATES.find(template => template.id === 'restore')!;
   const hasRestore = draft.some(row => row.enabled && row.stage === 'output' && row.expression === restoreTemplate.expression);
@@ -145,8 +144,8 @@ export function ModifierWorkspace({ catalogError, decisionModels, initial }: {
     <PageHeader
       className={SETTINGS_COLUMN_MAX_WIDTH_CLASS}
       segments={[{ label: t('playground.title'), to: '/dashboard/playground' }, { label: t('modifiers.title') }]}
-      actions={<div className="flex flex-wrap gap-2 items-center">
-        {dirty && <Text className="text-fui-fg2" size={200}>{t('modifiers.unsaved')}</Text>}
+      actions={<>
+        {dirty && <Text className="text-fui-fg2 max-[900px]:sr-only" size={200}>{t('modifiers.unsaved')}</Text>}
         <Button
           disabled={(!dirty && !conflict) || busy}
           icon={<ArrowCounterclockwiseRegular />}
@@ -159,7 +158,7 @@ export function ModifierWorkspace({ catalogError, decisionModels, initial }: {
           icon={<SaveRegular />}
           onClick={() => void save()}
         >{t('modifiers.actions.save')}</Button>
-      </div>}
+      </>}
     />
 
     {error && <OutcomeMessageBar>{describeError(error, draft, t)}</OutcomeMessageBar>}
@@ -168,8 +167,8 @@ export function ModifierWorkspace({ catalogError, decisionModels, initial }: {
       {t('modifiers.errors.limit', { count: MODIFIER_LIMITS.count })}
     </OutcomeMessageBar>}
 
-    <div className={`flex flex-wrap items-start ${PANE_GAP_CLASS}`}>
-      <div className="grid flex-[2_1_448px] min-w-0 gap-4">
+    <div className={`grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] max-[1100px]:grid-cols-1 items-start ${PANE_GAP_CLASS}`}>
+      <div className="grid min-w-0 gap-4">
         <SectionHeader level={3} title={t('modifiers.flow')} description={t('modifiers.description')} />
         <ModifierFlow
           busy={busy}
@@ -180,17 +179,15 @@ export function ModifierWorkspace({ catalogError, decisionModels, initial }: {
           preview={preview}
         />
       </div>
-      <div className="min-w-0 flex-[1_1_320px]">
-        <PreviewPanel
-          busy={busy}
-          error={previewError}
-          modifiers={draft}
-          onClear={clearPreview}
-          onRun={input => void run(input)}
-          preview={preview}
-          running={active === 'preview'}
-        />
-      </div>
+      <PreviewPanel
+        busy={busy}
+        error={previewError}
+        modifiers={draft}
+        onClear={clearPreview}
+        onRun={input => void run(input)}
+        preview={preview}
+        running={active === 'preview'}
+      />
     </div>
 
     {editor.invocation && <ModifierEditor
