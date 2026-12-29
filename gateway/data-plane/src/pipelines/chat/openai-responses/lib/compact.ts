@@ -72,16 +72,21 @@ const SUMMARY_PREFIX
 const EXACT_REPEAT_PREFIX = 'Repeat the following text exactly, which may contain a compaction summary, character for character.';
 const EXACT_REPEAT_SUFFIX = 'Output only the exact summary text, with no preface, explanation, markdown fence, or changes.';
 
-const isShimCompactionPayload = (value: unknown): value is CanonicalOpenAIResponsesInputItem[] =>
-  Array.isArray(value) && value.every(item =>
-    isJsonObject(item) && typeof (item as { type?: unknown }).type === 'string');
+// Only Floway's portable summaries contain a traversable array of input
+// items. Leave native, opaque compaction data alone.
+export const readShimCompactionItems = (content: unknown): CanonicalOpenAIResponsesInputItem[] | null => {
+  if (typeof content !== 'string') return null;
+  const items = decodeBase64UrlJson(content);
+  return Array.isArray(items) && items.every(item => isJsonObject(item) && typeof item.type === 'string')
+    ? items as CanonicalOpenAIResponsesInputItem[]
+    : null;
+};
 
 export const isOpenAIResponsesCompactShimItem = (
   item: { readonly type: string; readonly encrypted_content?: unknown },
 ): boolean =>
   isOpenAIResponsesCompactionItem(item)
-  && typeof item.encrypted_content === 'string'
-  && isShimCompactionPayload(decodeBase64UrlJson(item.encrypted_content));
+  && readShimCompactionItems(item.encrypted_content) !== null;
 
 const encodeShimCompactionPayload = (text: string): string =>
   encodeBase64UrlJson([{
@@ -100,13 +105,8 @@ export const expandShimCompactionItems = <
       rewritten.push(item);
       continue;
     }
-    const encryptedContent = (item as { encrypted_content?: unknown }).encrypted_content;
-    if (typeof encryptedContent !== 'string') {
-      rewritten.push(item);
-      continue;
-    }
-    const decoded = decodeBase64UrlJson(encryptedContent);
-    if (!isShimCompactionPayload(decoded)) {
+    const decoded = readShimCompactionItems(item.encrypted_content);
+    if (decoded === null) {
       rewritten.push(item);
       continue;
     }

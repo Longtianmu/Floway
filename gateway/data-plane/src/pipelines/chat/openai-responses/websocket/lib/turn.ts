@@ -66,7 +66,9 @@ export const openaiResponsesWebSocketTurnPipeline = compose({
   response: GATEWAY_CORE_RESPONSE,
   stages: [
     serializeOpenAIResponsesStreamItemsStage,
-    ...openaiResponsesRoutingStages('gateway:openai-responses-websocket'),
+    // Prewarming only stores the edited context. The next generation reviews
+    // the hydrated history, without billing a Decision request for warmup.
+    ...openaiResponsesRoutingStages('gateway:openai-responses-websocket', payload => payload.generate !== false),
     answerOpenAIResponsesWebSocketWarmupStage,
     openaiResponsesDispatchTail,
   ],

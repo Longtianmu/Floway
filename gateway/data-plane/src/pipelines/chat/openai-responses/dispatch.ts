@@ -14,6 +14,7 @@ import {
   createUnwrapAffinityStage,
 } from '../common/index.ts';
 import { geminiGenerateContentTarget } from '../gemini-generate-content/target.ts';
+import type { ModifierPayload } from '../modifiers/input.ts';
 import { createModifierRequestStage } from '../modifiers/stages.ts';
 import { openaiChatCompletionsTarget } from '../openai-chat-completions/target.ts';
 import {
@@ -39,7 +40,10 @@ import { modelSupportsTextOutput } from '@floway-dev/upstream-shared';
 
 export const serializeOpenAIResponsesStreamItemsStage = createSerializeStreamItemsStage('openaiResponses');
 
-export const openaiResponsesRoutingStages = (namePrefix?: string) => [
+export const openaiResponsesRoutingStages = (
+  namePrefix?: string,
+  shouldReview?: (payload: ModifierPayload<'openaiResponses'>) => boolean,
+) => [
   createResolveCandidatesStage({
     ...(namePrefix !== undefined ? { name: `${namePrefix}:resolve-candidates` } : {}),
     kind: 'generation',
@@ -52,7 +56,7 @@ export const openaiResponsesRoutingStages = (namePrefix?: string) => [
     unwrap: (payload, scope) => unwrapOpenAIResponsesAffinity(payload, affinityCodecFor(scope.services.auth)),
     routingUnavailableError: openaiResponsesRoutingUnavailableError,
   }),
-  createModifierRequestStage('openaiResponses'),
+  createModifierRequestStage('openaiResponses', shouldReview),
   applyTranslationDumpStage,
   runFailoverStage,
   createProjectAffinityIngressStage('openaiResponses', {

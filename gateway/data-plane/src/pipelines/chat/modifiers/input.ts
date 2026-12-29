@@ -1,3 +1,5 @@
+import { encodeBase64UrlJson } from '../common/lib/base64url-json.ts';
+import { readShimCompactionItems } from '../openai-responses/lib/compact.ts';
 import type { ModifierInputProtocol } from './errors.ts';
 import { MODIFIER_TEXT_LIMIT } from '@floway-dev/gateway-contracts';
 import { ModifierLimitError, type ModifierSession } from '@floway-dev/gateway-runtime';
@@ -154,12 +156,43 @@ class Conversation {
 
   readonly item: Visit = async value => {
     if (!isJsonObject(value)) return value;
+    // Dispatch expands exactly one level. Inspect that same level before
+    // persistence and review, without changing the ID or wire container.
+    if (value.type === 'compaction' || value.type === 'compaction_summary' || value.type === 'context_compaction') {
+      const items = readShimCompactionItems(value.encrypted_content);
+      if (items === null) return value;
+      const edited = await each(this.visibleItem)(items);
+      return edited === items ? value : { ...value, encrypted_content: encodeBase64UrlJson(edited) };
+    }
+    return await this.visibleItem(value);
+  };
+
+  private readonly visibleItem: Visit = async value => {
+    if (!isJsonObject(value)) return value;
+    const tool = this.text('tool');
     switch (value.type) {
     case 'message': return await this.message(value);
-    case 'function_call': return await fields(value, { arguments: this.args });
-    case 'custom_tool_call': return await fields(value, { input: this.text('tool') });
-    case 'function_call_output': case 'custom_tool_call_output':
+    case 'agent_message': return await fields(value, { content: this.content('assistant') });
+    case 'function_call': case 'mcp_approval_request': case 'multi_agent_call':
+      return await fields(value, { arguments: this.args });
+    case 'mcp_call': return await fields(value, { arguments: this.args, output: tool, error: this.toolValue(0) });
+    case 'mcp_approval_response': return await fields(value, { reason: tool });
+    case 'custom_tool_call': return await fields(value, { input: tool });
+    case 'function_call_output': case 'custom_tool_call_output': case 'multi_agent_call_output':
       return await fields(value, { output: this.content('tool') });
+    case 'shell_call_output':
+      return await fields(value, { output: each(async item => await fields(item, { stdout: tool, stderr: tool })) });
+    case 'shell_call': case 'local_shell_call':
+      return await fields(value, {
+        action: async action => await fields(action, { commands: each(tool), command: each(tool), env: this.toolValue(0) }),
+      });
+    case 'local_shell_call_output': case 'apply_patch_call_output': return await fields(value, { output: tool });
+    case 'apply_patch_call':
+      return await fields(value, { operation: async operation => await fields(operation, { diff: tool }) });
+    case 'file_search_call': return await fields(value, { results: each(async item => await fields(item, { text: tool })) });
+    case 'code_interpreter_call':
+      return await fields(value, { code: tool, outputs: each(async item => await fields(item, { logs: tool })) });
+    case 'program_output': return await fields(value, { result: tool });
     default: return value;
     }
   };

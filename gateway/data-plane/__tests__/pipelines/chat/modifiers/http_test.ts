@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { encodeBase64UrlJson } from '../../../../src/pipelines/chat/common/lib/base64url-json.ts';
 import { EARLY_STREAM_GRACE_PERIOD_MS } from '../../../../src/pipelines/common/stages/early-stream.ts';
 import { getCompiledDataPlane } from '../../../../src/pipelines/compiled.ts';
 import { createTestPipelineEnv, makeTestApiKey, withUpstreamHandlers } from '../../common/test-fixtures.ts';
@@ -229,6 +230,37 @@ describe('chat modifiers over the compiled HTTP routes', () => {
     expect(result.bodyText).not.toContain(email);
     expect(result.bodyText).not.toContain(review.params.model);
     expect(result.bodyText).toContain('modifier_failed');
+  });
+
+  it('does not let generate:false skip review on the HTTP endpoint', async () => {
+    const env = createTestPipelineEnv();
+    await seedUpstreamModel(env.repo);
+    await env.repo.modifiers.save({ revision: 0, modifiers: [deny] });
+    const result = await withStubResponses({}, () => invokeHttpEntry(getCompiledDataPlane().httpRoutes.openaiResponses, env, {
+      body: { model, generate: false, input: 'DENY' },
+    }));
+    expect(result.response.status).toBe(403);
+    expect(result.bodyText).toContain('Local policy');
+  });
+
+  it('applies the current policy to portable summaries created before the policy was enabled', async () => {
+    const env = createTestPipelineEnv();
+    await seedUpstreamModel(env.repo);
+    await env.repo.modifiers.save({
+      revision: 0,
+      modifiers: [rule('redact'), rule('keyword', { keyword: '[EMAIL]', message: 'Summary reviewed' })],
+    });
+    const input = [{
+      type: 'compaction',
+      encrypted_content: encodeBase64UrlJson([{
+        type: 'message', role: 'user', content: [{ type: 'input_text', text: email }],
+      }]),
+    }];
+    const result = await withStubResponses({}, () =>
+      invokeHttpEntry(getCompiledDataPlane().httpRoutes.openaiResponses, env, { body: { model, input } }));
+    expect(result.response.status).toBe(403);
+    expect(result.bodyText).toContain('Summary reviewed');
+    expect(result.bodyText).not.toContain(email);
   });
 
   it.each([MODIFIER_TEXT_LIMIT + 1, MODIFIED_BODY_MAX_BYTES + 1])('rejects oversize protected input of length %d before dispatch', async length => {

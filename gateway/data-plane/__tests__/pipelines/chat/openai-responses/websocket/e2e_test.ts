@@ -930,6 +930,41 @@ test('OpenAI Responses WebSocket store:false keeps session snapshots without dur
   );
 });
 
+test('WebSocket warmup never dials a Decision model, and the first real turn reviews the saved history', async () => {
+  const { apiKey, repo } = await setupAppTest();
+  // An unavailable model makes an unexpected paid review fail immediately.
+  const modifiers = [
+    modifierFor('redact'),
+    modifierFor('keyword', { keyword: '[EMAIL]', message: 'Reviewed the edited history' }),
+    modifierFor('decision', { model: 'not-configured' }),
+  ];
+  await repo.modifiers.save({ revision: 0, modifiers });
+  await withMockedFetch(
+    async request => {
+      if (new URL(request.url).pathname !== '/models') throw new Error('Unexpected upstream call');
+      return jsonResponse(mockModelsResponse([{ id: 'gpt-direct-responses', endpoints: { openaiResponses: {} } }]));
+    },
+    async () => await withWorkerWebSocketRuntime(async () => {
+      const { client, sessionLifetime } = await connectOpenAIResponsesWebSocketCapturingSessionLifetime(apiKey.key);
+      try {
+        const ready = waitForMessages(client, events => events.some(event => isTerminalResponseEvent(event) || event.type === 'error'));
+        client.send(JSON.stringify({
+          type: 'response.create', model: 'gpt-direct-responses', input: 'warm@example.invalid', store: false, generate: false,
+        }));
+        const warmup = await ready;
+        expect(warmup.at(-1)?.type).toBe('response.completed');
+        const next = await sendModifierTurn(client, 'ask', 'next', terminalResponseId(warmup));
+        expect(next.at(-1)).toMatchObject({ type: 'error', status: 403, error: { message: 'Reviewed the edited history' } });
+        const standalone = await sendModifierTurn(client, 'standalone', 'hello');
+        expect(standalone.at(-1)).toMatchObject({ type: 'error', status: 502, error: { code: 'modifier_failed' } });
+      } finally {
+        client.close();
+        await sessionLifetime;
+      }
+    }),
+  );
+});
+
 test('OpenAI Responses WebSocket answers a Codex generate:false prewarm locally and continues from it', async () => {
   const { apiKey } = await setupAppTest();
   const upstreamBodies: Record<string, unknown>[] = [];

@@ -74,7 +74,10 @@ export const createModifierInputStage = <Op extends ModifierInputProtocol>(op: O
 
 // Only authorized models reach review. Run once, before the candidate loop,
 // which may send the same request to several different upstreams.
-export const createModifierRequestStage = <Op extends ModifierProtocol>(op: Op) =>
+export const createModifierRequestStage = <Op extends ModifierProtocol>(
+  op: Op,
+  shouldReview?: (payload: ModifierPayload<Op>) => boolean,
+) =>
   defineStep({
     name: `gateway:${PROTOCOL_OPS[op].slug}:modifier-request`,
     services: service<GatewayServices>(),
@@ -83,6 +86,10 @@ export const createModifierRequestStage = <Op extends ModifierProtocol>(op: Op) 
     execute: async (req, scope) => {
       const turn = scope.services.modifiers;
       if (!turn?.active.hasRequest) return await scope.next(req);
+      if (shouldReview && !shouldReview(req.payload)) {
+        turn.allow();
+        return await scope.next(req);
+      }
       try {
         const text = await collectModifierText(op, req.payload, scope.services.fileStore);
         const verdict = await turn.active.request(text, createModifierDecision(scope));
