@@ -103,15 +103,23 @@ export class TextVault {
     return replace(text, pattern, value => this.store(label, value));
   }
 
-  restore(text: string): string {
+  restore(text: string, observe?: (source: string, replacement?: string) => void): string {
     if (!this.values.size) return text;
-    return text.replace(TOKEN, token => {
+    let cursor = 0;
+    const result = text.replace(TOKEN, (token, index: number) => {
       const value = this.values.get(token);
       if (value === undefined) return token;
       this.restoreLimit -= value.length;
       if (this.restoreLimit < 0) throw new TextLimitError();
+      if (observe) {
+        if (index > cursor) observe(text.slice(cursor, index));
+        observe(token, value);
+        cursor = index + token.length;
+      }
       return value;
     });
+    if (observe && cursor < text.length) observe(text.slice(cursor));
+    return result;
   }
 
   // A false prefix must never hold up ordinary user-visible text.

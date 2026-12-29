@@ -23,6 +23,10 @@ export interface ModifierOutput {
   push(delta: string, final: boolean): string;
 }
 
+// Only consumed text is reported. A partial placeholder being held back
+// belongs to the chunk that completes it. Observers must not retain strings.
+type OutputObserver = (pass: number, source: string, replacement?: string) => void;
+
 export type ModifierVerdict = { action: 'pass' } | { action: 'reject'; message: string };
 
 export interface ModifierSession {
@@ -31,8 +35,8 @@ export interface ModifierSession {
   readonly hasOutput: boolean;
   input(text: string, role: string): string;
   request(text: string, decision?: ModifierDecision): Promise<ModifierVerdict>;
-  output(text: string): string;
-  createOutput(): ModifierOutput;
+  output(text: string, observe?: OutputObserver): string;
+  createOutput(observe?: OutputObserver): ModifierOutput;
 }
 
 type Rule = Pick<Modifier, 'id' | 'stage' | 'params'> & {
@@ -155,15 +159,19 @@ class Session implements ModifierSession {
     return { action: 'pass' };
   }
 
-  output(text: string): string {
+  output(text: string, observe?: OutputObserver): string {
     if (!this.hasOutput) return text;
-    return this.createOutput().push(text, true);
+    return this.createOutput(observe).push(text, true);
   }
 
   // Every output item gets separate pending text, even when several items are
   // interleaved on one connection. Only the turn's vault is shared.
-  createOutput(): ModifierOutput {
-    const transforms = this.outputs.map(rule => ({ rule, ctx: new ModifierContext(this.vault) }));
+  createOutput(observe?: OutputObserver): ModifierOutput {
+    const transforms = this.outputs.map((rule, pass) => ({
+      rule,
+      ctx: new ModifierContext(this.vault, undefined,
+        observe && ((source, replacement) => observe(pass, source, replacement))),
+    }));
     return {
       push: (text, final) => {
         for (const { rule, ctx } of transforms) {

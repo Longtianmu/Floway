@@ -14,7 +14,11 @@ export class ModifierContext {
   private reviewFailure?: { cause: unknown };
   final = true;
 
-  constructor(private readonly vault: TextVault, private readonly review?: ModifierDecision) {}
+  constructor(
+    private readonly vault: TextVault,
+    private readonly review?: ModifierDecision,
+    private readonly observe?: (source: string, replacement?: string) => void,
+  ) {}
 
   mask(text: string, pattern: string, label: string): string {
     return this.vault.mask(text, pattern, label);
@@ -24,7 +28,7 @@ export class ModifierContext {
     const full = this.pending + text;
     const end = this.final ? full.length : this.vault.pendingStart(full);
     this.pending = end === full.length ? '' : structuredClone(full.slice(end));
-    return this.vault.restore(full.slice(0, end));
+    return this.vault.restore(full.slice(0, end), this.observe);
   }
 
   async decide(model: string, text: string, question: string): Promise<boolean> {

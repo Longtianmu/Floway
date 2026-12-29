@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 
+import { CitationOffsets } from '../../../../src/pipelines/chat/modifiers/citations.ts';
 import { createModifierOutputTransform } from '../../../../src/pipelines/chat/modifiers/output.ts';
 import { MODIFIER_TEMPLATES } from '@floway-dev/gateway-contracts';
 import { createModifierSession } from '@floway-dev/gateway-runtime';
@@ -7,7 +8,7 @@ import { rawJsonNumber } from '@floway-dev/json-shared';
 import type { AnthropicMessagesStreamEventEx } from '@floway-dev/protocols/anthropic-messages';
 import { createGeminiGenerateContentEventAccumulator } from '@floway-dev/protocols/gemini-generate-content';
 import { createOpenAIChatCompletionsEventAccumulator, type OpenAIChatCompletionsStreamEvent } from '@floway-dev/protocols/openai-chat-completions';
-import type { OpenAIResponsesResultEx, OpenAIResponsesStreamEventEx } from '@floway-dev/protocols/openai-responses';
+import type { OpenAIResponsesAnnotation, OpenAIResponsesResultEx, OpenAIResponsesStreamEventEx } from '@floway-dev/protocols/openai-responses';
 
 const email = 'alice@example.com';
 const turn = () => {
@@ -229,4 +230,94 @@ test('without a configured output modifier the stream bypasses all transforms', 
   const session = createModifierSession([], { model: 'demo', protocol: 'openaiResponses', stream: true });
   const event: OpenAIResponsesStreamEventEx = { type: 'response.output_text.delta', ...address, delta: 'raw text' };
   expect(createModifierOutputTransform('openaiResponses', session)(event)[0]).toBe(event);
+});
+
+const link = { title: 'source', url: 'https://example.org/' };
+test('Chat citations follow restored text by code point across deltas, independently per choice', () => {
+  const { session, first, last, token } = turn();
+  const transform = createModifierOutputTransform('openaiChatCompletions', session);
+  transform(chunk([{ index: 0, delta: { content: '\ud83c' } }]));
+  transform(chunk([{ index: 0, delta: { content: `\udf10${first}` } }]));
+  transform(chunk([{ index: 0, delta: { content: `${last}文${token}` } }]));
+  const start = 1 + token.length;
+  const annotations = [{
+    type: 'url_citation' as const,
+    url_citation: { ...link, start_index: rawJsonNumber(`${start}.0`), end_index: start + 1 },
+  }];
+  const delta = { role: 'assistant' as const, annotations };
+  const event = chunk([{ index: 0, delta, finish_reason: 'stop' }, { index: 1, delta }]);
+  expect(transform(event)).toMatchObject([{
+    choices: [
+      { delta: { annotations: [{ url_citation: { ...link, start_index: 1 + email.length, end_index: 2 + email.length } }] } },
+      { delta: { annotations } },
+    ],
+  }]);
+  expect(annotations[0].url_citation.end_index).toBe(start + 1);
+});
+
+test('Responses citation ranges agree across stream annotations, content, item and terminal snapshots', () => {
+  const { session, first, last, token } = turn();
+  const transform = createModifierOutputTransform('openaiResponses', session);
+  const source = `🌐${token}文`;
+  const start = 1 + token.length;
+  const cite: OpenAIResponsesAnnotation = { type: 'url_citation', ...link, start_index: start, end_index: start + 1 };
+  const after = { ...cite, start_index: 1 + email.length, end_index: 2 + email.length };
+  const file: OpenAIResponsesAnnotation = { type: 'container_file_citation', file_id: 'u', container_id: 'c', filename: 'source', start_index: 1, end_index: start };
+  const ordinal: OpenAIResponsesAnnotation = { type: 'file_path', file_id: 'p', index: start };
+  const part = { type: 'output_text' as const, text: source, annotations: [cite, file, ordinal] };
+  const restored = { ...part, text: `🌐${email}文`, annotations: [after, { ...file, end_index: 1 + email.length }, ordinal] };
+  const message = { id: 'm1', type: 'message' as const, role: 'assistant' as const, status: 'completed' as const, content: [part] };
+  transform({ type: 'response.output_text.delta', ...address, delta: `🌐${first}` });
+  transform({ type: 'response.output_text.delta', ...address, delta: `${last}文` });
+  const added = { type: 'response.output_text.annotation.added' as const, ...address, annotation_index: 0, annotation: cite };
+  expect(transform(added)).toEqual([{ ...added, annotation: after }]);
+  expect(transform({ type: 'response.content_part.done', ...address, part })).toMatchObject([{ part: restored }]);
+  expect(transform({ type: 'response.output_item.done', output_index: 0, item: message })).toMatchObject([{ item: { content: [restored] } }]);
+  expect(transform({ type: 'response.completed', response: { ...response(source), output: [message] } }))
+    .toMatchObject([{ response: { output: [{ content: [restored] }] } }]);
+  expect(part).toEqual({ type: 'output_text', text: source, annotations: [cite, file, ordinal] });
+});
+
+test('Gemini adjusts UTF-8 citation sources and both global and part-specific grounding indices', () => {
+  const { session, first, last, token } = turn();
+  const transform = createModifierOutputTransform('geminiGenerateContent', session);
+  transform({ candidates: [{ content: { parts: [{ text: `🌐${first}` }] } }] });
+  transform({ candidates: [{ content: { parts: [{ text: `${last}文` }, { thought: true, text: 'ignored' }, { text: `${token}字` }] } }] });
+  const global = 7 + token.length * 2;
+  const mapped = 7 + email.length * 2;
+  const cite = { startIndex: global, endIndex: global + 3 };
+  const part = { partIndex: 2, startIndex: token.length, endIndex: token.length + 3, text: '字' };
+  const terminal = {
+    candidates: [{
+      finishReason: 'STOP',
+      groundingMetadata: { groundingSupports: [{ segment: part }, { segment: cite }] },
+      citationMetadata: { citationSources: [{ ...cite, uri: link.url }] },
+    }],
+  };
+  const projected = { startIndex: mapped, endIndex: mapped + 3 };
+  expect(transform(terminal)).toEqual([{
+    candidates: [{
+      finishReason: 'STOP',
+      groundingMetadata: {
+        groundingSupports: [
+          { segment: { ...part, startIndex: email.length, endIndex: email.length + 3 } }, { segment: projected },
+        ],
+      },
+      citationMetadata: { citationSources: [{ ...projected, uri: link.url }] },
+    }],
+  }]);
+  expect(cite.startIndex).toBe(global);
+});
+
+test('citation coordinates compose replacements and keep ambiguous or over-budget ranges untouched', () => {
+  const offsets = new CitationOffsets('characters', { remaining: 2 });
+  offsets.observe(0, 'abcd', '🌐文');
+  offsets.observe(0, 'xyz');
+  offsets.observe(1, '🌐文', 'q');
+  offsets.observe(1, 'xyz');
+  expect(offsets.range(4, 6)).toEqual({ start: 1, end: 3 });
+  expect(offsets.range(1, 6)).toBeUndefined();
+  expect(offsets.range(4, 8)).toBeUndefined();
+  offsets.observe(0, 'old', 'replacement');
+  expect(offsets.range(4, 6)).toBeUndefined();
 });
