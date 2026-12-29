@@ -37,6 +37,17 @@ const METHOD_KEY_LEN: Record<SsMethod, number> = {
 const TAG_LEN = 16;
 const MAX_PAYLOAD = 0x3fff;
 
+// Each direction has its own salt and subkey for the lifetime of the stream.
+type SessionCipher = Aead | CryptoKey;
+
+const createSessionCipher = (
+  method: SsMethod,
+  subkey: Uint8Array<ArrayBuffer>,
+  usage: 'encrypt' | 'decrypt',
+): Aead | Promise<CryptoKey> => method === 'chacha20-ietf-poly1305'
+  ? makeAead('chacha', subkey)
+  : crypto.subtle.importKey('raw', subkey, 'AES-GCM', false, [usage]);
+
 export const dialShadowsocks = async (
   config: ShadowsocksProxyConfig,
   target: DialTarget,
@@ -64,15 +75,14 @@ const dialShadowsocksInner = async (
   target: DialTarget,
 ): Promise<DialResult> => {
   const masterKey = evpBytesToKey(password, keyLen);
-  const aeadKind = method === 'chacha20-ietf-poly1305' ? 'chacha' : 'gcm';
 
   const sendSalt = randomBytes(keyLen);
   const sendSubkey = hkdf(sha1, masterKey, sendSalt, utf8Bytes('ss-subkey'), keyLen);
-  const sendCipher = makeAead(aeadKind, sendSubkey);
+  const sendCipher = await createSessionCipher(method, sendSubkey, 'encrypt');
   let sendNonce = 0n;
 
   // Receive subkey is derived after we read the server's salt.
-  let recvCipher: Aead | null = null;
+  let recvCipher: SessionCipher | null = null;
   let recvNonce = 0n;
 
   const writer = socket.writable.getWriter();
@@ -81,7 +91,7 @@ const dialShadowsocksInner = async (
 
   const addrBytes = buildSsAddress(target.host, target.port);
 
-  const initialFrame = encryptFrame(sendCipher, addrBytes, sendNonce);
+  const initialFrame = await encryptFrame(sendCipher, addrBytes, sendNonce);
   sendNonce += 2n;
   const initialOut = concat(sendSalt, initialFrame);
   await writer.write(initialOut);
@@ -97,19 +107,23 @@ const dialShadowsocksInner = async (
         if (!recvCipher) {
           const saltBuf = await readExactly(keyLen);
           const recvSubkey = hkdf(sha1, masterKey, saltBuf, utf8Bytes('ss-subkey'), keyLen);
-          recvCipher = makeAead(aeadKind, recvSubkey);
+          recvCipher = await createSessionCipher(method, recvSubkey, 'decrypt');
         }
         const lenSealed = await readExactly(2 + TAG_LEN);
-        const lenPlain = recvCipher.decrypt(leNonce(recvNonce), lenSealed);
-        recvNonce++;
+        const lenIv = leNonce(recvNonce++);
+        const lenPlain = 'decrypt' in recvCipher
+          ? recvCipher.decrypt(lenIv, lenSealed)
+          : new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: lenIv }, recvCipher, lenSealed));
         const payloadLen = (lenPlain[0]! << 8) | lenPlain[1]!;
         if (payloadLen === 0 || payloadLen > MAX_PAYLOAD) {
           controller.error(new ProxyDialError(`SS: bad payload length ${payloadLen}`, 'proxy-handshake'));
           return;
         }
         const payloadSealed = await readExactly(payloadLen + TAG_LEN);
-        const payloadPlain = recvCipher.decrypt(leNonce(recvNonce), payloadSealed);
-        recvNonce++;
+        const payloadIv = leNonce(recvNonce++);
+        const payloadPlain = 'decrypt' in recvCipher
+          ? recvCipher.decrypt(payloadIv, payloadSealed)
+          : new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: payloadIv }, recvCipher, payloadSealed));
         recvBootstrapped = true;
         controller.enqueue(payloadPlain as Uint8Array<ArrayBuffer>);
       } catch (e) {
@@ -134,7 +148,7 @@ const dialShadowsocksInner = async (
           const piece = chunk.subarray(off, Math.min(off + MAX_PAYLOAD, chunk.byteLength));
           const frame = encryptFrame(sendCipher, piece, sendNonce);
           sendNonce += 2n;
-          await w.write(frame);
+          await w.write(frame instanceof Uint8Array ? frame : await frame);
           off += piece.byteLength;
         }
       } finally {
@@ -152,16 +166,25 @@ const dialShadowsocksInner = async (
   return { readable: ssReadable, writable: ssWritable };
 };
 
-const encryptFrame = (cipher: Aead, payload: Uint8Array, baseNonce: bigint): Uint8Array<ArrayBuffer> => {
+const encryptFrame = (
+  cipher: SessionCipher,
+  payload: Uint8Array,
+  baseNonce: bigint,
+): Uint8Array<ArrayBuffer> | Promise<Uint8Array<ArrayBuffer>> => {
   const lenBytes = new Uint8Array(2);
   lenBytes[0] = (payload.byteLength >> 8) & 0xff;
   lenBytes[1] = payload.byteLength & 0xff;
-  const lenSealed = cipher.encrypt(leNonce(baseNonce), lenBytes);
-  const payloadSealed = cipher.encrypt(leNonce(baseNonce + 1n), payload);
-  const out = new Uint8Array(lenSealed.byteLength + payloadSealed.byteLength);
-  out.set(lenSealed, 0);
-  out.set(payloadSealed, lenSealed.byteLength);
-  return out;
+  const lenIv = leNonce(baseNonce);
+  const payloadIv = leNonce(baseNonce + 1n);
+  if ('encrypt' in cipher) {
+    return concat(cipher.encrypt(lenIv, lenBytes), cipher.encrypt(payloadIv, payload));
+  }
+  // Web Crypto requires a non-shared BufferSource. Keep ordinary views zero-copy.
+  const body = payload.buffer instanceof ArrayBuffer ? payload as Uint8Array<ArrayBuffer> : new Uint8Array(payload);
+  return Promise.all([
+    crypto.subtle.encrypt({ name: 'AES-GCM', iv: lenIv }, cipher, lenBytes),
+    crypto.subtle.encrypt({ name: 'AES-GCM', iv: payloadIv }, cipher, body),
+  ]).then(([length, data]) => concat(new Uint8Array(length), new Uint8Array(data)));
 };
 
 /** Exported for tests; see header comment for the EVP_BytesToKey derivation. */
