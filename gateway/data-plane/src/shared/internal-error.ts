@@ -1,3 +1,5 @@
+import { ModifierRuntimeError, ModifierValidationError } from '@floway-dev/gateway-runtime';
+
 // Structured debug envelope serialized at gateway HTTP and WebSocket edges when
 // a stage or stream panics.
 export interface InternalDebugError {
@@ -14,14 +16,19 @@ export const internalDebugErrorFields = ({ name, stack, cause }: InternalDebugEr
   cause,
 });
 
-const serializeCause = (cause: unknown): unknown => {
+// Preserve the host error and its stack. The nested exception from an evaluator
+// can include expressions or raw request operands, even when it is wrapped by a
+// separate stream error. Keep that diagnostic on the original exception only.
+const serializeCause = (error: Error): unknown => {
+  if (error instanceof ModifierRuntimeError || error instanceof ModifierValidationError) return undefined;
+  const { cause } = error;
   if (!(cause instanceof Error)) return cause;
 
   return {
     name: cause.name,
     message: cause.message,
     stack: cause.stack,
-    cause: serializeCause(cause.cause),
+    cause: serializeCause(cause),
   };
 };
 
@@ -33,6 +40,6 @@ export const toInternalDebugError = (error: unknown): InternalDebugError => {
     name: known.name,
     message: known.message,
     ...(known.stack === undefined ? {} : { stack: known.stack }),
-    cause: serializeCause(known.cause),
+    cause: serializeCause(known),
   };
 };

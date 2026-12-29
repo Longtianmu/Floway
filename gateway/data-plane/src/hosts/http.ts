@@ -41,6 +41,7 @@ import {
   getRuntimeLocation,
   modifiersEnabledFromContext,
   ModifierLimitError,
+  ModifierRuntimeError,
   userFromContext,
   type AuthedContext,
   type AuthFailure,
@@ -762,7 +763,8 @@ export const servePipelineHttp = async (
       return new Response(null, { status: 499 });
     }
 
-    if (error instanceof ModifierLimitError && options.modifierProtocol !== undefined) {
+    if (error instanceof ModifierRuntimeError && options.modifierProtocol !== undefined) {
+      submitPostRequestDiscard(dump, offload, () => host.drainBackground(), waitUntil);
       const failure = modifierFailure(error);
       return renderBufferedInboundHttpResponse(jsonErrorHttpResponse(failure.status, modifierErrorBody(options.modifierProtocol, failure)));
     }
