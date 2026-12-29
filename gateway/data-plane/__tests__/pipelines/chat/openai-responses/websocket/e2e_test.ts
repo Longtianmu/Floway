@@ -4,6 +4,7 @@ import { expect, onTestFinished, test, vi } from 'vitest';
 import { KEEP_ALIVE_EVENT_TYPE } from '../../../../../src/pipelines/chat/openai-responses/websocket/lib/protocol.ts';
 import { DOWNSTREAM_KEEP_ALIVE_INTERVAL_MS } from '../../../../../src/pipelines/common/index.ts';
 import { app, buildMockUpstreamRecord, mockModelsResponse, setupAppTest, sseResponse, sseOpenAIResponsesResponse, warmModelsForTest } from '../../../../test-utils/app.ts';
+import { MODIFIER_TEMPLATES, type Modifier, type ModifierTemplateId } from '@floway-dev/gateway-contracts';
 import { initDumpBroker, initDumpStore } from '@floway-dev/gateway-dump';
 import { installDumpStubs } from '@floway-dev/gateway-dump/testing';
 import { createOpenAIResponsesContentHasher } from '@floway-dev/gateway-repo';
@@ -201,6 +202,155 @@ test('OpenAI Responses WebSocket forwards stream events, echoes event_id, and en
         input_tokens_details: { cached_tokens: 0 },
         output_tokens_details: { reasoning_tokens: 0 },
       });
+    }),
+  );
+});
+
+const modifierFor = (id: ModifierTemplateId, params: Record<string, string> = {}): Modifier => {
+  const template = MODIFIER_TEMPLATES.find(rule => rule.id === id)!;
+  return { ...template, name: id, params: { ...template.params, ...params }, enabled: true };
+};
+
+const sendModifierTurn = async (
+  client: TestWorkerWebSocket,
+  eventId: string,
+  input: string,
+  previousResponseId?: string,
+): Promise<readonly Record<string, unknown>[]> => {
+  const received = waitForMessages(client, events => events.some(event => isTerminalResponseEvent(event) || event.type === 'error'));
+  client.send(JSON.stringify({
+    type: 'response.create', event_id: eventId, model: 'gpt-direct-responses', input,
+    previous_response_id: previousResponseId, store: true,
+  }));
+  const messages = await received;
+  expect(messages.every(message => message.event_id === eventId)).toBe(true);
+  return messages;
+};
+
+test('Responses WebSocket modifiers restore split client text only within the original turn and persist masked history', async () => {
+  const { apiKey, repo } = await setupAppTest();
+  await repo.apiKeys.save({ ...apiKey, dumpRetentionSeconds: 3600 });
+  const dumps = installDumpStubs(initDumpStore, initDumpBroker);
+  await repo.clientSettings.save('key', apiKey.id, { openaiResponsesRetentionSeconds: 86400 });
+  const modifiers = [modifierFor('mask'), modifierFor('restore')];
+  expect(await repo.modifiers.save({ revision: 0, modifiers })).toMatchObject({ revision: 1 });
+
+  const email = 'alice@example.invalid';
+  const bodies: string[] = [];
+  let token = '';
+  await withMockedFetch(
+    async request => {
+      const url = new URL(request.url);
+      if (url.pathname === '/models') {
+        return jsonResponse(mockModelsResponse([{ id: 'gpt-direct-responses', endpoints: { openaiResponses: {} } }]));
+      }
+      if (url.pathname !== '/responses') throw new Error(`Unhandled fetch ${request.url}`);
+      bodies.push(await request.text());
+      const n = bodies.length;
+      if (n === 1) token = bodies[0].match(/<EMAIL_[a-f0-9]{24}_1>/)?.[0] ?? '';
+      const part = { type: 'output_text', text: token, annotations: [] };
+      const item = { type: 'message', id: `msg_modifier_${n}`, role: 'assistant', status: 'completed', content: [part] };
+      const response = {
+        id: `resp_modifier_${n}`, object: 'response', model: 'gpt-direct-responses', status: 'completed',
+        output: [item], error: null, incomplete_details: null,
+      };
+      const address = { item_id: item.id, output_index: 0, content_index: 0 };
+      const events = [
+        { type: 'response.created', response: { ...response, status: 'in_progress', output: [] } },
+        { type: 'response.output_item.added', output_index: 0, item: { ...item, status: 'in_progress', content: [] } },
+        { type: 'response.content_part.added', ...address, part: { ...part, text: '' } },
+        { type: 'response.output_text.delta', ...address, delta: token.slice(0, 8) },
+        { type: 'response.output_text.delta', ...address, delta: token.slice(8) },
+        { type: 'response.output_text.done', ...address, text: token },
+        { type: 'response.content_part.done', ...address, part },
+        { type: 'response.output_item.done', output_index: 0, item },
+        { type: 'response.completed', response },
+      ];
+      return sseResponse(events.map((event, sequence_number) => ({ event: event.type, data: { ...event, sequence_number } })));
+    },
+    async () => await withWorkerWebSocketRuntime(async () => {
+      const { client, sessionLifetime } = await connectOpenAIResponsesWebSocketCapturingSessionLifetime(apiKey.key);
+      try {
+        const first = await sendModifierTurn(client, 'masked-turn', email);
+        expect(token).toMatch(/^<EMAIL_/);
+        expect(bodies[0]).not.toContain(email);
+        expect(first.filter(e => e.type === 'response.output_text.delta').map(e => e.delta).join('')).toBe(email);
+        expect(first.at(-1)).toMatchObject({
+          type: 'response.completed',
+          response: { output: expect.arrayContaining([expect.objectContaining({ content: [expect.objectContaining({ text: email })] })]) },
+        });
+        expect(JSON.stringify(first)).not.toContain(token);
+        const id = terminalResponseId(first);
+        const snapshot = await repo.openaiResponsesSnapshots.lookup(apiKey.id, id, 0);
+        assertExists(snapshot);
+        const stored = await repo.openaiResponsesItems.lookupMany(apiKey.id, snapshot.itemIds, 0);
+        expect(stored).toHaveLength(snapshot.itemIds.length);
+        expect(JSON.stringify(stored)).not.toContain(email);
+        expect(stored.map(row => row.payload.item)).toEqual(expect.arrayContaining([
+          expect.objectContaining({ role: 'user', content: token }),
+          expect.objectContaining({ role: 'assistant', content: [expect.objectContaining({ text: token })] }),
+        ]));
+
+        const second = await sendModifierTurn(client, 'new-turn', 'Repeat the previous message', id);
+        expect(bodies[1]).not.toContain(email);
+        expect(bodies[1]).toContain(token);
+        expect(second.at(-1)?.type).toBe('response.completed');
+        expect(second.filter(e => e.type === 'response.output_text.delta').map(e => e.delta).join('')).toBe(token);
+        expect(JSON.stringify(second)).not.toContain(email);
+
+        const deny = modifierFor('keyword', { keyword: 'restricted', message: 'Blocked' });
+        expect(await repo.modifiers.save({ revision: 1, modifiers: [...modifiers, deny] })).toMatchObject({ revision: 2 });
+        const rejected = await sendModifierTurn(client, 'changed-policy', 'restricted');
+        expect(rejected).toMatchObject([{
+          type: 'error', status: 403, error: { code: 'modifier_rejected', message: 'Blocked' },
+        }]);
+        expect(bodies).toHaveLength(2);
+      } finally {
+        client.close();
+        await sessionLifetime;
+      }
+      expect(dumps.stored).toHaveLength(0);
+    }),
+  );
+});
+
+test('Responses WebSocket applies newly enabled input modifiers to previously unprotected stored items', async () => {
+  const { apiKey, repo } = await setupAppTest();
+  await repo.clientSettings.save('key', apiKey.id, { openaiResponsesRetentionSeconds: 86400 });
+  const address = 'previous@example.invalid';
+  const bodies: string[] = [];
+  await withMockedFetch(
+    async request => {
+      const url = new URL(request.url);
+      if (url.pathname === '/models') {
+        return jsonResponse(mockModelsResponse([{ id: 'gpt-direct-responses', endpoints: { openaiResponses: {} } }]));
+      }
+      if (url.pathname !== '/responses') throw new Error(`Unhandled fetch ${request.url}`);
+      bodies.push(await request.text());
+      const n = bodies.length;
+      return sseOpenAIResponsesResponse({
+        id: `resp_history_${n}`, object: 'response', model: 'gpt-direct-responses', status: 'completed',
+        output: [{
+          type: 'message', role: 'assistant', id: `msg_history_${n}`, status: 'completed',
+          content: [{ type: 'output_text', text: n === 1 ? address : 'done', annotations: [] }],
+        }],
+      });
+    },
+    async () => await withWorkerWebSocketRuntime(async () => {
+      const client = await connectOpenAIResponsesWebSocket(apiKey.key);
+      try {
+        const first = await sendModifierTurn(client, 'before', address);
+        const id = terminalResponseId(first);
+        expect(bodies[0]).toContain(address);
+        const modifiers = [modifierFor('redact'), modifierFor('keyword', { keyword: '@example.invalid' })];
+        expect(await repo.modifiers.save({ revision: 0, modifiers })).toMatchObject({ revision: 1 });
+        const second = await sendModifierTurn(client, 'after', 'continue', id);
+        expect(second.at(-1)?.type).toBe('response.completed');
+        expect(bodies[1]).not.toContain(address);
+        expect(bodies[1].match(/\[EMAIL\]/g)).toHaveLength(2);
+      } finally {
+        client.close();
+      }
     }),
   );
 });
