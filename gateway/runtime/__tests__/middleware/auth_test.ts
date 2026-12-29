@@ -4,7 +4,9 @@ import { afterEach, expect, test, vi } from 'vitest';
 import {
   authenticateDataPlaneRequest,
   authMethodFromContext,
+  clientSettingsFromContext,
   controlPlaneAuthMiddleware,
+  modifiersEnabledFromContext,
   resolveAuthenticatedAdminKey,
   resolveAuthenticatedApiKey,
   sessionIdFromContext,
@@ -154,6 +156,38 @@ test('disabled API key is rejected as api_key_disabled and accepted once re-enab
   await repo.apiKeys.update(apiKey.id, { enabled: true });
   const accepted = await controlPlaneAuthTestApp().request('/api/keys', { headers: { 'x-api-key': apiKey.key } });
   assertEquals(accepted.status, 200);
+});
+
+test('the modifier hint is private to authentication and refreshed on every API key check', async () => {
+  const { repo, apiKey } = await setupAppTest();
+  const readPolicy = vi.spyOn(repo.modifiers, 'get');
+  const app = new Hono<{ Variables: AuthVars }>();
+  app.get('/missing-hint', c => c.json(modifiersEnabledFromContext(c)));
+  app.get('/inspect', async c => {
+    const failure = await authenticateDataPlaneRequest(c);
+    if (failure) return c.json(failure, failure.status);
+    return c.json({ enabled: modifiersEnabledFromContext(c), client: clientSettingsFromContext(c) });
+  });
+  // A route without a hint still has to check the actual policy.
+  expect(await (await app.request('/missing-hint')).json()).toBe(true);
+  const settings = async () => {
+    const response = await app.request('/inspect', { headers: { 'x-api-key': apiKey.key } });
+    expect(response.status).toBe(200);
+    return await response.json();
+  };
+  const initial = await settings();
+  expect(initial.enabled).toBe(false);
+  expect(initial.client).not.toHaveProperty('modifiersEnabled');
+  await repo.modifiers.save({
+    revision: 0,
+    modifiers: [{ id: 'mask', stage: 'input', name: 'Mask', enabled: true, expression: 'text', params: {} }],
+  });
+  expect(await settings()).toEqual({ ...initial, enabled: true });
+  expect(await resolveAuthenticatedApiKey(repo, apiKey.key)).toMatchObject({ ok: true, modifiersEnabled: true });
+  await repo.modifiers.save({ revision: 1, modifiers: [] });
+  expect(await settings()).toEqual(initial);
+  expect(await resolveAuthenticatedApiKey(repo, apiKey.key)).toMatchObject({ ok: true, modifiersEnabled: false });
+  expect(readPolicy).not.toHaveBeenCalled();
 });
 
 // A present-but-empty higher-priority source must not shadow a valid

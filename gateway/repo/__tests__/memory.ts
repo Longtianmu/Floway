@@ -20,6 +20,7 @@ import type {
   ApiKeyRepo,
   ApiKeyUpdate,
   AccessRecordsRepo,
+  AuthenticationSettings,
   ExpirationDomain,
   ExpirationSweepCompletion,
   ExpirationSweepClaim,
@@ -1239,6 +1240,10 @@ class MemoryPerformanceRepo implements PerformanceRepo {
 class MemoryModifiersRepo implements ModifiersRepo {
   private config: ModifierConfig = { revision: 0, modifiers: [] };
 
+  hasRules(): boolean {
+    return this.config.modifiers.length > 0;
+  }
+
   async get(): Promise<ModifierConfig> {
     return structuredClone(this.config);
   }
@@ -1268,6 +1273,7 @@ class MemoryClientSettingsRepo implements ClientSettingsRepo {
   private readonly records = new Map<string, ClientSettingsRecord>();
 
   constructor(
+    private readonly modifiers: MemoryModifiersRepo,
     private readonly onRetentionChange: (scope: ClientSettingsOverrideScope, scopeId: string) => Promise<void>,
   ) {}
 
@@ -1280,17 +1286,18 @@ class MemoryClientSettingsRepo implements ClientSettingsRepo {
     return Promise.resolve(record === undefined ? {} : parseClientSettingsOverrides(structuredClone(record.settings)));
   }
 
-  async getEffectiveLayers(userId: number, apiKeyId: string): Promise<{
-    global: ClientSettingsOverrides;
-    user: ClientSettingsOverrides;
-    key: ClientSettingsOverrides;
-  }> {
+  async getEffectiveLayers(userId: number, apiKeyId: string): Promise<AuthenticationSettings['layers']> {
     const [global, user, key] = await Promise.all([
       this.get('global', 'global'),
       this.get('user', String(userId)),
       this.get('key', apiKeyId),
     ]);
     return { global, user, key };
+  }
+
+  async getAuthenticationSettings(userId: number, apiKeyId: string): Promise<AuthenticationSettings> {
+    const layers = await this.getEffectiveLayers(userId, apiKeyId);
+    return { layers, modifiersEnabled: this.modifiers.hasRules() };
   }
 
   listByScope(scope: ClientSettingsOverrideScope, scopeIds: readonly string[]): Promise<Map<string, ClientSettingsOverrides>> {
@@ -2841,7 +2848,7 @@ export class InMemoryRepo implements Repo {
   usage: UsageRepo;
   webSearchUsage: WebSearchUsageRepo;
   performance: PerformanceRepo;
-  modifiers: ModifiersRepo;
+  modifiers: MemoryModifiersRepo;
   siteSettings: SiteSettingsRepo;
   singleSignOn: SingleSignOnRepo;
   clientSettings: ClientSettingsRepo;
@@ -2913,7 +2920,7 @@ export class InMemoryRepo implements Repo {
     this.modifiers = new MemoryModifiersRepo();
     this.siteSettings = new MemorySiteSettingsRepo();
     this.singleSignOn = new MemorySingleSignOnRepo();
-    this.clientSettings = new MemoryClientSettingsRepo(async (scope, scopeId) => {
+    this.clientSettings = new MemoryClientSettingsRepo(this.modifiers, async (scope, scopeId) => {
       const storedKeyIds = new Set([
         ...this.openaiResponsesItems.listStoredApiKeyIds(),
         ...this.openaiResponsesSnapshots.listStoredApiKeyIds(),

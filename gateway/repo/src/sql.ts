@@ -21,6 +21,7 @@ import type {
   ApiKey,
   ApiKeyRepo,
   ApiKeyUpdate,
+  AuthenticationSettings,
   ExpirationSweepsRepo,
   ExternalIdentitiesRepo,
   Group,
@@ -1361,6 +1362,10 @@ class SqlSingleSignOnRepo implements SingleSignOnRepo {
   }
 }
 
+type AuthenticationSettingsRow =
+  | { scope: ClientSettingsOverrideScope; scope_id: string; settings_json: string }
+  | { scope: null; modifiers_enabled: number };
+
 class SqlClientSettingsRepo implements ClientSettingsRepo {
   constructor(private db: SqlDatabase) {}
 
@@ -1372,32 +1377,43 @@ class SqlClientSettingsRepo implements ClientSettingsRepo {
     return row === null ? {} : parseStoredClientSettingsOverrides(row.settings_json, `client_settings.${scope}:${scopeId}`);
   }
 
-  async getEffectiveLayers(userId: number, apiKeyId: string): Promise<{
-    global: ClientSettingsOverrides;
-    user: ClientSettingsOverrides;
-    key: ClientSettingsOverrides;
-  }> {
+  async getEffectiveLayers(userId: number, apiKeyId: string): Promise<AuthenticationSettings['layers']> {
+    return (await this.getAuthenticationSettings(userId, apiKeyId)).layers;
+  }
+
+  async getAuthenticationSettings(userId: number, apiKeyId: string): Promise<AuthenticationSettings> {
     const userScopeId = String(userId);
+    // The singleton contributes one flag even when no settings were saved.
+    // Return no CEL source through authentication. Non-empty lists (including
+    // disabled drafts) are always checked against the full schema at ingress.
     const { results } = await this.db
       .prepare(
-        `SELECT scope, scope_id, settings_json
+        `SELECT scope, scope_id, settings_json, NULL AS modifiers_enabled
          FROM client_settings
          WHERE (scope = 'global' AND scope_id = 'global')
             OR (scope = 'user' AND scope_id = ?)
-            OR (scope = 'key' AND scope_id = ?)`,
+            OR (scope = 'key' AND scope_id = ?)
+         UNION ALL
+         SELECT NULL, NULL, NULL, modifiers_json <> '[]' FROM modifier_config WHERE id = 1`,
       )
       .bind(userScopeId, apiKeyId)
-      .all<{ scope: ClientSettingsOverrideScope; scope_id: string; settings_json: string }>();
+      .all<AuthenticationSettingsRow>();
     let global: ClientSettingsOverrides = {};
     let user: ClientSettingsOverrides = {};
     let key: ClientSettingsOverrides = {};
+    let modifiersEnabled: boolean | undefined;
     for (const row of results) {
+      if (row.scope === null) {
+        modifiersEnabled = row.modifiers_enabled !== 0;
+        continue;
+      }
       const parsed = parseStoredClientSettingsOverrides(row.settings_json, `client_settings.${row.scope}:${row.scope_id}`);
       if (row.scope === 'global') global = parsed;
       else if (row.scope === 'user') user = parsed;
       else key = parsed;
     }
-    return { global, user, key };
+    if (modifiersEnabled === undefined) throw new Error('modifier_config singleton row missing');
+    return { layers: { global, user, key }, modifiersEnabled };
   }
 
   async listByScope(scope: ClientSettingsOverrideScope, scopeIds: readonly string[]): Promise<Map<string, ClientSettingsOverrides>> {

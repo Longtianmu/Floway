@@ -20,6 +20,7 @@ export interface AuthVars {
   sessionId: string | undefined;
   authMethod: AuthMethod | undefined;
   clientSettings: ResolvedClientSettings | undefined;
+  modifiersEnabled?: boolean;
 }
 
 // The optional `Path` generic threads a route's literal path through so
@@ -43,7 +44,13 @@ export interface AuthFailure {
 }
 
 export type ResolvedApiKeyAuth =
-  | { readonly ok: true; readonly apiKey: ApiKey; readonly user: User; readonly clientSettings: ResolvedClientSettings }
+  | {
+    readonly ok: true;
+    readonly apiKey: ApiKey;
+    readonly user: User;
+    readonly clientSettings: ResolvedClientSettings;
+    readonly modifiersEnabled: boolean;
+  }
   | { readonly ok: false; readonly failure: AuthFailure & { readonly reason: ApiKeyAuthFailureReason } };
 
 // True when this request is being served by a real deployment, false
@@ -117,6 +124,7 @@ const authenticateApiKey = async (
   c.set('apiKey', resolved.apiKey);
   c.set('user', resolved.user);
   c.set('clientSettings', resolved.clientSettings);
+  c.set('modifiersEnabled', resolved.modifiersEnabled);
   c.set('authMethod', 'api-key');
   return null;
 };
@@ -200,8 +208,8 @@ export const resolveAuthenticatedApiKey = async (
       failure: { status: 401, reason: 'api_key_disabled', message: 'API key is disabled.' },
     };
   }
-  const clientSettings = resolveClientSettings(await repo.clientSettings.getEffectiveLayers(user.id, apiKey.id));
-  return { ok: true, apiKey, user, clientSettings };
+  const { layers, modifiersEnabled } = await repo.clientSettings.getAuthenticationSettings(user.id, apiKey.id);
+  return { ok: true, apiKey, user, clientSettings: resolveClientSettings(layers), modifiersEnabled };
 };
 
 // Normalize a present-but-empty / whitespace-only credential source to
@@ -257,6 +265,9 @@ export const clientSettingsFromContext = (c: AuthedContext): ResolvedClientSetti
   if (!clientSettings) throw new Error('clientSettingsFromContext: no client settings on this request; this route must be reached via API-key auth');
   return clientSettings;
 };
+
+// Only an explicit false from the authenticated request permits the fast path.
+export const modifiersEnabledFromContext = (c: AuthedContext): boolean => c.get('modifiersEnabled') !== false;
 
 // A key can only narrow the subject's Model.Use grants. Session and admin-key
 // requests carry no key restriction, so null means the access-control resolver

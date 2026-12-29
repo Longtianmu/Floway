@@ -5,6 +5,7 @@ import type {
   AliasSelection,
   AliasTarget,
   AnnouncedMetadata,
+  ClientSettingsLayers,
   ClientSettingsOverrides,
   ClientSettingsOverrideScope,
   ModifierConfig,
@@ -453,13 +454,16 @@ export interface ClientSettingsRecord {
   settings: ClientSettingsOverrides;
 }
 
+export interface AuthenticationSettings {
+  layers: Required<ClientSettingsLayers>;
+  // A conservative hint. Only an empty global chain can skip a policy read.
+  modifiersEnabled: boolean;
+}
+
 export interface ClientSettingsRepo {
   get(scope: ClientSettingsOverrideScope, scopeId: string): Promise<ClientSettingsOverrides>;
-  getEffectiveLayers(userId: number, apiKeyId: string): Promise<{
-    global: ClientSettingsOverrides;
-    user: ClientSettingsOverrides;
-    key: ClientSettingsOverrides;
-  }>;
+  getEffectiveLayers(userId: number, apiKeyId: string): Promise<Required<ClientSettingsLayers>>;
+  getAuthenticationSettings(userId: number, apiKeyId: string): Promise<AuthenticationSettings>;
   listByScope(scope: ClientSettingsOverrideScope, scopeIds: readonly string[]): Promise<Map<string, ClientSettingsOverrides>>;
   save(scope: ClientSettingsOverrideScope, scopeId: string, settings: ClientSettingsOverrides): Promise<void>;
   listAll(): Promise<ClientSettingsRecord[]>;
