@@ -59,7 +59,9 @@ describe('dialShadowsocks — AEAD frame round trip', () => {
     const payload = crypto.getRandomValues(new Uint8Array(0x4000));
     const writer = result.writable.getWriter();
     await writer.write(payload);
-    await writer.write(payload.subarray(0, 3));
+    const shared = new Uint8Array(new SharedArrayBuffer(5), 1, 3);
+    shared.set(payload.subarray(0, 3));
+    await writer.write(shared);
     let counter = 0;
     for (const expected of [
       buildSsAddress(target.host, target.port),
