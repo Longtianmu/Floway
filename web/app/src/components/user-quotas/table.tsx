@@ -100,7 +100,7 @@ export function QuotaTable({ quotas, actions, disabled }: { quotas: readonly Quo
     <TooltipIconButton danger disabled={disabled} icon={<DeleteRegular />} label={t('quotas.actions.delete')} onClick={() => actions.confirm('delete', quota)} />
   </TableActions>;
   const listItem = (quota: Quota) => <ListItem key={quota.id} className={styles.item}>
-    <div className="w-full min-w-0 grid gap-2 py-3">
+    <div role={actions && 'gridcell'} className="w-full min-w-0 grid gap-2 py-3">
       <div className="flex justify-between items-start gap-2 min-w-0">{subject(quota)}{controls(quota)}</div>
       <QuotaProgress quota={quota} />
       {period(quota)}
@@ -117,11 +117,11 @@ export function QuotaTable({ quotas, actions, disabled }: { quotas: readonly Quo
     {quotas.length === 0
       ? <ResourceListEmptyState>{t('quotas.empty')}</ResourceListEmptyState>
       : narrow
-        ? <List aria-label={t('quotas.title')}>
+        ? <List aria-label={t('quotas.title')} {...(actions && { navigationMode: 'composite' as const })}>
             {actions === undefined ? quotas.map(listItem) : users.map(([userId, rules]) => <ListItem key={userId} className={styles.item}>
-              <div className="w-full min-w-0">
+              <div role="gridcell" className="w-full min-w-0">
                 {userHeading(userId, rules)}
-                {expanded.has(userId) && <List>{rules.map(listItem)}</List>}
+                {expanded.has(userId) && <List aria-label={rules[0]!.username} navigationMode="composite">{rules.map(listItem)}</List>}
               </div>
             </ListItem>)}
           </List>

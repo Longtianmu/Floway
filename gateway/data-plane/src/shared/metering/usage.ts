@@ -201,16 +201,16 @@ export const recordUsage = async (
     pricingSelector: priced.selector,
     requests: 1,
     metrics,
-  }, settlement).catch(error => console.error('Floway: failed to record usage telemetry', error));
-  const telemetry = Promise.all([
-    usage,
-    repo.apiKeys.setLastUsedAt(apiKeyId, new Date(timestamp).toISOString()),
-  ]).catch(error => console.error('Floway: failed to update the last-used API key timestamp', error));
-  const charge = chargeUserQuota(repo, userId, modelIdentity.upstream, cost).catch(error => {
-    console.error('Floway: failed to settle user quota', error);
-  });
-  // Retain settlement even when the client closes a stream before its EOF.
-  backgroundScheduler(Promise.all([telemetry, charge]));
+  }, settlement);
+  const charge = chargeUserQuota(repo, userId, modelIdentity.upstream, cost);
+  const lastUsed = repo.apiKeys.setLastUsedAt(apiKeyId, new Date(timestamp).toISOString());
+  // Keep all writes alive after a disconnect. Await the original promises
+  // for the counters or usage history needed by the next quota check.
+  backgroundScheduler(Promise.all([
+    usage.catch(error => console.error('Floway: failed to record usage telemetry', error)),
+    charge.catch(error => console.error('Floway: failed to settle user quota', error)),
+    lastUsed.catch(error => console.error('Floway: failed to update the last-used API key timestamp', error)),
+  ]));
   if (await charge) await usage;
 };
 

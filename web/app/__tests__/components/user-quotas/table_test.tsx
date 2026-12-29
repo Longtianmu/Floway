@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import type { Quota } from '../../../src/components/user-quotas/data';
@@ -31,6 +31,10 @@ test.each([false, true])('groups admin quotas by user on a narrow viewport: %s',
   expect(alice.getAttribute('aria-expanded')).toBe('false');
   fireEvent.click(alice);
   expect(alice.getAttribute('aria-expanded')).toBe('true');
+  if (narrow) {
+    expect(screen.getByRole('grid', { name: 'Quotas' })).toBeTruthy();
+    expect(within(screen.getByRole('grid', { name: 'Alice' })).getAllByRole('gridcell')).toHaveLength(2);
+  }
   expect(screen.getByText('ChatGPT')).toBeTruthy();
   expect(screen.getAllByRole('progressbar')).toHaveLength(2);
   expect(screen.getAllByText('New requests will be blocked at the hard limit')).toHaveLength(1);
@@ -43,8 +47,10 @@ test.each([false, true])('groups admin quotas by user on a narrow viewport: %s',
   expect(screen.getAllByRole('progressbar')).toHaveLength(1);
 });
 
-test('shows a member their own rules without an administrator disclosure', () => {
+test.each([false, true])('shows a member their own rules without an administrator disclosure on a narrow viewport: %s', narrow => {
+  setMatch(query => narrow && query === '(max-width: 1050px)');
   renderInApp(<QuotaTable quotas={[{ ...first, partialHistory: true }, second]} disabled={false} />);
+  if (narrow) expect(screen.getByRole('list', { name: 'Quotas' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: /Alice/ })).toBeNull();
   expect(screen.getAllByRole('progressbar')).toHaveLength(2);
   expect(screen.getAllByText('New requests will be blocked at the hard limit')).toHaveLength(1);
