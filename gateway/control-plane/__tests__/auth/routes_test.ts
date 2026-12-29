@@ -14,10 +14,11 @@ test('/auth/login with blank username + ADMIN_KEY logs in as user 1', async () =
   });
 
   assertEquals(response.status, 200);
-  const body = (await response.json()) as { token: string; user: { id: number; isAdmin: boolean; username: string } };
+  const body = (await response.json()) as { token: string; user: { id: number; isAdmin: boolean; username: string; canManageModifiers: boolean } };
   expect(body.token).toMatch(/^[0-9a-f]{64}$/);
   assertEquals(body.user.id, 1);
   assertEquals(body.user.isAdmin, true);
+  assertEquals(body.user.canManageModifiers, true);
   assertEquals(body.user.username, 'admin');
 });
 
@@ -72,6 +73,7 @@ test('/auth/login matches the username or email case-insensitively and rejects i
     email: 'alice@example.com',
     isAdmin: false,
     hasExternalIdentity: false,
+    canManageModifiers: false,
     canViewPermissions: false,
     canViewUpstreams: false,
     preferences: {

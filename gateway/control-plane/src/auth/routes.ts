@@ -54,7 +54,7 @@ export const authMe = async (c: AuthedContext) => {
     apiKey = { id, name };
   }
   return c.json({
-    user: await describeSessionUser(user),
+    user: await describeSessionUser(user, viaApiKey),
     viaApiKey,
     apiKey,
   });

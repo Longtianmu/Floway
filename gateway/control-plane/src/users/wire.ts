@@ -2,6 +2,7 @@ import type { UserPreferences } from '@floway-dev/gateway-contracts';
 import type { ExternalIdentity, User } from '@floway-dev/gateway-repo';
 
 interface SessionCapabilities {
+  canManageModifiers: boolean;
   canViewPermissions: boolean;
   canViewUpstreams: boolean;
 }

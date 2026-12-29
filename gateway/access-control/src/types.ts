@@ -25,6 +25,13 @@ export interface AccessEvaluation {
   subjectUserId?: number | undefined;
 }
 
+// These capabilities cannot be delegated through user or group ACL records.
+// A data-plane key never grants access to executable gateway configuration,
+// even when its owner is an administrator.
+export const administratorPermissions = (subject: { isAdmin: boolean }, viaApiKey: boolean) => ({
+  'Modifier.Manage': subject.isAdmin && !viaApiKey,
+});
+
 export const ACCESS_PERMISSIONS = [
   'Model.Use',
   'Upstream.View',

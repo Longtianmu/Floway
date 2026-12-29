@@ -27,6 +27,7 @@ export {
   accessScopeOrderGroup,
   type AccessTarget,
   type AccessValues,
+  administratorPermissions,
   canonicalAccessScope,
   type PermissionDecisions,
   permissionsForScope,
