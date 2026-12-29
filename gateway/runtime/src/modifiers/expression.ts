@@ -1,6 +1,7 @@
-import { Environment, type ASTNode, type ParseResult } from '@marcbachmann/cel-js';
+import { Environment, ParseError, TypeError as CelTypeError, type ASTNode, type ParseResult } from '@marcbachmann/cel-js';
+import { RE2JSException } from 're2js';
 
-import { ModifierValidationError } from './errors.ts';
+import { ModifierDiagnostic, ModifierValidationError } from './errors.ts';
 import { checkText, compact, patternFor, replace, type TextVault } from './text.ts';
 import type { Modifier, ModifierStage } from '@floway-dev/gateway-contracts';
 
@@ -77,12 +78,12 @@ const parameter = (node: ASTNode, params: Modifier['params']): string => {
   if (node.op === 'value' && typeof node.args === 'string') return node.args;
   if ((node.op === '.' || node.op === '[]') && isId(node.args[0], 'params')) {
     const key = node.op === '.' ? node.args[1] : node.args[1].op === 'value' ? node.args[1].args : null;
-    if (typeof key !== 'string' || !Object.hasOwn(params, key)) throw new Error(`Unknown parameter: ${String(key)}`);
+    if (typeof key !== 'string' || !Object.hasOwn(params, key)) throw new ModifierDiagnostic('Unknown parameter');
     const value = params[key];
-    if ((key === 'keyword' || key === 'message') && !value.trim()) throw new Error(`Empty parameter: ${key}`);
+    if ((key === 'keyword' || key === 'message') && !value.trim()) throw new ModifierDiagnostic('A keyword or rejection message cannot be empty');
     return value;
   }
-  throw new Error('Expected a string literal or a configured parameter');
+  throw new ModifierDiagnostic('Expected a string literal or a configured parameter');
 };
 
 const checkLimit = (node: ASTNode, params: Modifier['params']): void => {
@@ -92,7 +93,7 @@ const checkLimit = (node: ASTNode, params: Modifier['params']): void => {
       ? parameter(node.args[1][0], params)
       : '';
   if (!/^[1-9][0-9]{0,6}$/.test(value) || Number(value) > 1_048_576) {
-    throw new Error('Length limit must be an integer between 1 and 1048576');
+    throw new ModifierDiagnostic('Length limit must be an integer between 1 and 1048576');
   }
 };
 
@@ -105,7 +106,7 @@ const inspect = (ast: ASTNode, { stage, params }: Modifier): void => {
   const visit = (node: ASTNode, iteration = false): void => {
     switch (node.op) {
     case 'id':
-      if (stage === 'output' && node.args === 'text') throw new Error('Output conditions cannot depend on individual fragments');
+      if (stage === 'output' && node.args === 'text') throw new ModifierDiagnostic('Output conditions cannot depend on individual fragments');
       return;
     case 'value': return;
     case '.':
@@ -113,12 +114,12 @@ const inspect = (ast: ASTNode, { stage, params }: Modifier): void => {
       parameter(node, params);
       return;
     case 'list':
-      if (!node.args.every(entry => entry.op === 'value')) throw new Error('Lists must contain literals');
+      if (!node.args.every(entry => entry.op === 'value')) throw new ModifierDiagnostic('Lists must contain literals');
       return;
     case 'call': {
       const [fn, args] = node.args;
       if (fn === 'replace' && args.length === 3) {
-        if (iteration || ++transforms > 4) throw new Error('Too many text transformations');
+        if (iteration || ++transforms > 4) throw new ModifierDiagnostic('Too many text transformations');
         patternFor(parameter(args[1], params));
         parameter(args[2], params);
       } else if (fn === 'compact' && args.length === 2) {
@@ -126,7 +127,7 @@ const inspect = (ast: ASTNode, { stage, params }: Modifier): void => {
       } else if (fn === 'int' && args.length === 1 && args[0].op === '.' && args[0].args[1] === 'limit') {
         checkLimit(node, params);
       } else if (!['size', 'int', 'string'].includes(fn)) {
-        throw new Error(`Function not allowed: ${fn}`);
+        throw new ModifierDiagnostic('Function is not allowed in this stage');
       }
       for (const arg of args) visit(arg, iteration);
       return;
@@ -134,18 +135,18 @@ const inspect = (ast: ASTNode, { stage, params }: Modifier): void => {
     case 'rcall': {
       const [fn, receiver, args] = node.args;
       if (fn === 'decision' && args.length === 3 && isId(receiver, 'ctx')) {
-        if (iteration || ++decisions > 1) throw new Error('Only one Decision call per modifier is allowed');
+        if (iteration || ++decisions > 1) throw new ModifierDiagnostic('Only one Decision call per modifier is allowed');
         if (!parameter(args[0], params).trim() || !parameter(args[2], params).trim()) {
-          throw new Error('Decision model and question are required');
+          throw new ModifierDiagnostic('Decision model and question are required');
         }
       } else if (fn === 'mask' && args.length === 3 && isId(receiver, 'ctx')) {
-        if (iteration || ++transforms > 4) throw new Error('Too many text transformations');
+        if (iteration || ++transforms > 4) throw new ModifierDiagnostic('Too many text transformations');
         patternFor(parameter(args[1], params));
-        if (!/^[A-Z][A-Z0-9_]{0,23}$/.test(parameter(args[2], params))) throw new Error('Invalid mask label');
+        if (!/^[A-Z][A-Z0-9_]{0,23}$/.test(parameter(args[2], params))) throw new ModifierDiagnostic('Invalid mask label');
       } else if (['exists', 'exists_one', 'all'].includes(fn) && !iteration && receiver.op === 'list') {
         iteration = true;
       } else if (!['contains', 'startsWith', 'endsWith', 'lowerAscii', 'upperAscii', 'trim', 'size'].includes(fn)) {
-        throw new Error(`Method not allowed: ${fn}`);
+        throw new ModifierDiagnostic('Method is not allowed in this stage');
       }
       visit(receiver, iteration);
       for (const arg of args) visit(arg, iteration);
@@ -158,7 +159,7 @@ const inspect = (ast: ASTNode, { stage, params }: Modifier): void => {
     case '.?':
     case '[?]':
     case 'map':
-      throw new Error(`Unsupported modifier syntax: ${node.op}`);
+      throw new ModifierDiagnostic('Unsupported modifier syntax');
     default:
       for (const operand of node.args) visit(operand, iteration);
     }
@@ -175,10 +176,24 @@ const inspect = (ast: ASTNode, { stage, params }: Modifier): void => {
       output(node.args[2]);
       return;
     }
-    throw new Error('Output must return text or ctx.restore(text)');
+    throw new ModifierDiagnostic('Output must return text or ctx.restore(text)');
   };
   if (stage === 'output') output(ast);
   else visit(ast);
+};
+
+const validationMessage = (error: unknown, source: string): string => {
+  if (error instanceof ModifierDiagnostic) return error.message;
+  if (error instanceof RE2JSException) return 'Invalid RE2 pattern';
+  if (error instanceof ParseError || error instanceof CelTypeError) {
+    const reason = error instanceof ParseError ? 'Invalid CEL syntax' : 'CEL type error';
+    if (!error.range) return reason;
+    const before = source.slice(0, error.range.start);
+    const line = before.split('\n').length;
+    const column = before.length - before.lastIndexOf('\n');
+    return `${reason} at line ${line}, column ${column}`;
+  }
+  return 'Invalid CEL expression';
 };
 
 export const compileModifier = (modifier: Modifier): ParseResult => {
@@ -196,12 +211,12 @@ export const compileModifier = (modifier: Modifier): ParseResult => {
     inspect(program.ast, modifier);
     const checked = program.check();
     if (!checked.valid) throw checked.error;
-    if (checked.type !== 'string') throw new Error('A modifier must return a string');
+    if (checked.type !== 'string') throw new ModifierDiagnostic('A modifier must return a string');
     if (cache.size >= 128) cache.delete(cache.keys().next().value!);
     cache.set(key, program);
     return program;
   } catch (error) {
-    const detail = error instanceof Error ? error.message : 'Invalid CEL expression';
+    const detail = validationMessage(error, expression);
     throw new ModifierValidationError(modifier.id, detail, { cause: error });
   }
 };

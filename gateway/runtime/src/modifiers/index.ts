@@ -89,7 +89,20 @@ class Session implements ModifierSession {
   private run(rule: Rule, text: string, role: string, ctx: ModifierContext): unknown {
     this.remainingText -= text.length;
     if (--this.remainingCalls < 0 || this.remainingText < 0) throw new TextLimitError();
-    return rule.evaluate({ ...this.meta, text: checkText(text), role, params: rule.params, ctx });
+    // A compiled CEL quantifier reuses an iteration scope that retains the
+    // most recent activation. Clear the bindings after evaluation so cached
+    // programs cannot keep the text, vault or review callback alive.
+    const bindings = new Map<string, unknown>([
+      ['model', this.meta.model], ['protocol', this.meta.protocol], ['stream', this.meta.stream],
+      ['text', checkText(text)], ['role', role], ['params', rule.params], ['ctx', ctx],
+    ]);
+    let result: unknown;
+    try {
+      result = rule.evaluate(bindings);
+      return result instanceof Promise ? result.finally(() => bindings.clear()) : result;
+    } finally {
+      if (!(result instanceof Promise)) bindings.clear();
+    }
   }
 
   private trace(rule: Rule, before: string, after: string, message = ''): void {

@@ -71,6 +71,19 @@ test('no model service, failed model calls and invalid verdicts are errors, neve
   await expect(session.request('secret', async () => undefined as unknown as boolean)).rejects.toBeInstanceOf(ModifierRuntimeError);
 });
 
+test('a skipped branch avoids model calls and logical operands cannot swallow a failed review', async () => {
+  const review = 'ctx.decision("review", text, "Check?")';
+  const guard = (expression: string) => createModifierSession([{ ...example('decision'), expression }], meta);
+  const error = new Error('Decision unavailable');
+  const decide = vi.fn(async () => { throw error; });
+  const conditional = guard(`["a", "b"].exists(word, text.contains(word)) && ${review} ? "block" : ""`);
+  expect(await conditional.request('xyz', decide)).toEqual({ action: 'pass' });
+  expect(decide).not.toHaveBeenCalled();
+  await expect(conditional.request('abc', decide)).rejects.toMatchObject({ cause: error });
+  await expect(guard(`${review} || true ? "" : "blocked"`).request('abc', decide)).rejects.toMatchObject({ cause: error });
+  expect(decide).toHaveBeenCalledTimes(2);
+});
+
 test('cached expressions keep parameters and concurrent asynchronous model calls independent', async () => {
   const decisions = [true, false, true, false];
   const calls = decisions.map(async (reject, i) => {

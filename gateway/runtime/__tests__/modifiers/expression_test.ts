@@ -37,8 +37,31 @@ test('the modifier language checks the syntax, allowed functions, return type an
   ];
   for (const candidate of bad) {
     expect(() => validateModifiers([candidate]), candidate.expression).toThrow(ModifierValidationError);
-    expect(() => validateModifiers([{ ...candidate, enabled: false }]), candidate.expression).toThrow(/test/);
+    expect(() => validateModifiers([{ ...candidate, enabled: false }]), candidate.expression).toThrow(ModifierValidationError);
   }
+});
+
+test('validation identifies the bad modifier without echoing source, parameters or identifiers', () => {
+  const secret = 'private_example';
+  const examples = [
+    rule('text +\n private_example', { id: secret }),
+    rule('text +\n @"private_example"'),
+    rule('params.private_example'),
+    rule('replace(text, params.pattern, "")', { params: { pattern: '[private_example' } }),
+    rule('private_example(text)'),
+  ];
+  for (const example of examples) {
+    let failure: unknown;
+    try {
+      validateModifiers([example]);
+    } catch (error) {
+      failure = error;
+    }
+    expect(failure).toBeInstanceOf(ModifierValidationError);
+    expect(failure).toMatchObject({ modifierId: example.id, cause: expect.any(Error) });
+    expect(String(failure)).not.toContain(secret);
+  }
+  expect(() => validateModifiers([examples[0]])).toThrow(/line 2, column 2/);
 });
 
 test('literal keyword sets and request metadata can condition a modifier', async () => {

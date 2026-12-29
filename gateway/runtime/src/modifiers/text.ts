@@ -1,6 +1,7 @@
 import { RE2JS } from 're2js';
 
 import { shortId } from '../short-id.ts';
+import { ModifierDiagnostic } from './errors.ts';
 import { MODIFIER_TEXT_LIMIT } from '@floway-dev/gateway-contracts';
 
 // The RE2 matcher and slice both use UTF-16 offsets. Never mix those with
@@ -45,12 +46,12 @@ const patterns = new Map<string, RE2JS>();
 export const patternFor = (source: string): RE2JS => {
   const previous = patterns.get(source);
   if (previous !== undefined) return previous;
-  if (!source || source.length > 512) throw new Error('Use a pattern of 1 to 512 characters');
+  if (!source || source.length > 512) throw new ModifierDiagnostic('Use a pattern of 1 to 512 characters');
   const pattern = RE2JS.compile(source);
   if (pattern.programSize() > 512 || pattern.groupCount() > 16) {
-    throw new Error('Pattern is too complex');
+    throw new ModifierDiagnostic('Pattern is too complex');
   }
-  if (pattern.test('')) throw new Error('Pattern must not match empty text');
+  if (pattern.test('')) throw new ModifierDiagnostic('Pattern must not match empty text');
   if (patterns.size >= 64) patterns.delete(patterns.keys().next().value!);
   patterns.set(source, pattern);
   return pattern;
