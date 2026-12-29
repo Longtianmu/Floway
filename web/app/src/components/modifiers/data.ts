@@ -39,9 +39,14 @@ export const upsert = (draft: readonly Modifier[], modifier: Modifier): Modifier
 export const describeError = (error: GlobalError, modifiers: readonly Modifier[], t: TFunction): string => {
   if (error.status === 409) return t('modifiers.errors.conflict');
   const raw = error.raw;
-  if (raw && typeof raw === 'object' && 'modifierId' in raw) {
+  if (raw && typeof raw === 'object' && 'modifierId' in raw && 'code' in raw
+    && (raw.code === 'invalid_modifier' || raw.code === 'modifier_runtime_error')) {
     const modifier = modifiers.find(item => item.id === raw.modifierId);
-    if (modifier) return t('modifiers.errors.script', { name: modifier.name, message: error.message });
+    if (modifier) return t('modifiers.errors.script', {
+      stage: t(`modifiers.stages.${modifier.stage}.title`),
+      position: modifiers.filter(item => item.stage === modifier.stage).indexOf(modifier) + 1,
+      message: error.message,
+    });
   }
-  return error.message;
+  return error.status === 0 ? t('modifiers.errors.connection') : t('modifiers.errors.failed', { status: String(error.status) });
 };

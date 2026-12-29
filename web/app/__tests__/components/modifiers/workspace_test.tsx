@@ -174,6 +174,15 @@ test('a duplicate parameter cannot silently replace an existing value', async ()
   expect(within(screen.getByRole('region', { name: 'Input' })).getByText(MODIFIER_TEMPLATES.find(template => template.id === 'compact')!.expression)).toBeTruthy();
 });
 
+test('a failed preview reports the status without echoing an unstructured server response', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ error: 'untrusted sample contents' }, { status: 503 }));
+  renderWorkspace([simple('one')]);
+  fireEvent.click(button('Run preview'));
+  expect(await screen.findByText(i18n.t('modifiers.errors.failed', { status: '503' }))).toBeTruthy();
+  expect(screen.queryByText(/untrusted sample/)).toBeNull();
+  expect(screen.queryByText('Request allowed')).toBeNull();
+});
+
 test('an invalid CEL result and a revision conflict keep edits until a confirmed reload', async () => {
   const requests: string[] = [];
   vi.stubGlobal('fetch', async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -187,7 +196,7 @@ test('an invalid CEL result and a revision conflict keep edits until a confirmed
   renderWorkspace([simple('one')]);
   fireEvent.click(screen.getByRole('switch', { name: 'Enable one' }));
   fireEvent.click(button('Save flow'));
-  expect(await screen.findByText(/one.*Bad syntax/)).toBeTruthy();
+  expect(await screen.findByText(/Modifier 1 in Input.*Bad syntax/)).toBeTruthy();
   expect(button('Save flow').disabled).toBe(false);
   fireEvent.click(button('Save flow'));
   await screen.findByText(i18n.t('modifiers.errors.conflict'));

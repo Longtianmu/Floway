@@ -101,7 +101,7 @@ export function ModifierEditor({ adding, allowRestore, decisionModels, initial, 
   const keys = Object.keys(template?.params ?? {});
   const missing = keys.filter(key => !params.some(item => item.key === key));
   const valueIssue = ({ key, value }: Param) => {
-    if (!keys.includes(key) || key === 'replacement' || value.trim()) return;
+    if (!keys.includes(key) || key === 'replacement' || (key === 'pattern' ? value : value.trim())) return;
     return t(key === 'model' ? 'modifiers.errors.model' : 'modifiers.errors.paramValue');
   };
   const update = (entry: Param, patch: Partial<Pick<Param, 'key' | 'value'>>) =>
