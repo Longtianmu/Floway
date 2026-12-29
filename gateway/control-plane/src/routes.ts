@@ -25,6 +25,7 @@ import { dumpRoutes } from './dump.ts';
 import { createGroup, deleteGroup, listGroups, setGroupMember, updateGroup } from './groups/routes.ts';
 import { createAlias, deleteAlias, listAliases, updateAlias } from './model-aliases/routes.ts';
 import { controlPlaneModels } from './models/routes.ts';
+import { modifierRoutes } from './modifiers/routes.ts';
 import { performanceOverview } from './performance/routes.ts';
 import { createPluginRoutes, createPluginSdkRoutes, PLUGINS_API_BASE_PATH } from './plugins/routes.ts';
 import { createProxy, deleteProxy, listAllBackoffs, listProxies, listProxyBackoffs, listProxyOptions, resetProxyBackoffs, testProxy, updateProxy } from './proxies/routes.ts';
@@ -255,6 +256,7 @@ export const createControlPlaneRoutes = <const Registrations extends readonly An
     .use('/auth/*', controlPlaneAuthMiddleware)
     .post('/auth/logout', authLogout)
     .get('/auth/me', authMe)
+    .route('/api/modifiers', modifierRoutes)
     .route(PLUGINS_API_BASE_PATH, createPluginRoutes(pluginManager))
     .get('/api/client-settings', getClientSettings)
     .get('/api/keys', listKeys)
