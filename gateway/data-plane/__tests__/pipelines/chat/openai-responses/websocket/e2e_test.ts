@@ -416,24 +416,31 @@ test('OpenAI Responses WebSocket reports a failed turn when an output item canno
         throw new Error(`Unhandled fetch ${request.url}`);
       },
       async () => await withWorkerWebSocketRuntime(async () => {
-        const client = await connectOpenAIResponsesWebSocket(apiKey.key);
-        const received = waitForMessages(client, messages => messages.some(message => message.type === 'error'));
+        const { client, sessionLifetime } = await connectOpenAIResponsesWebSocketCapturingSessionLifetime(apiKey.key);
+        try {
+          const received = waitForMessages(client, messages => messages.some(message => message.type === 'error'));
 
-        client.send(JSON.stringify({
-          type: 'response.create',
-          event_id: 'evt_persist_failure',
-          model: 'gpt-direct-responses',
-          input: 'hello',
-        }));
+          client.send(JSON.stringify({
+            type: 'response.create',
+            event_id: 'evt_persist_failure',
+            model: 'gpt-direct-responses',
+            input: 'hello',
+          }));
 
-        const messages = await received;
-        const error = messages.find(message => message.type === 'error') as { status?: unknown; error?: { message?: unknown } } | undefined;
-        assertExists(error);
-        assertEquals(error.status, 500);
-        assertEquals(error.error, { type: 'internal_error', code: 'internal_error', message: 'simulated item persistence failure', provider_specific_fields: { name: 'Error', stack: failure.stack, cause: { name: 'TypeError', message: 'nested persistence', stack: nested.stack } } });
-        assertEquals((error as Record<string, unknown>).event_id, 'evt_persist_failure');
-        assert(!messages.some(message => message.type === 'response.output_item.done'));
-        assert(!messages.some(isTerminalResponseEvent));
+          const messages = await received;
+          const error = messages.find(message => message.type === 'error') as { status?: unknown; error?: { message?: unknown } } | undefined;
+          assertExists(error);
+          assertEquals(error.status, 500);
+          assertEquals(error.error, { type: 'internal_error', code: 'internal_error', message: 'simulated item persistence failure', provider_specific_fields: { name: 'Error', stack: failure.stack, cause: { name: 'TypeError', message: 'nested persistence', stack: nested.stack } } });
+          assertEquals((error as Record<string, unknown>).event_id, 'evt_persist_failure');
+          assert(!messages.some(message => message.type === 'response.output_item.done'));
+          assert(!messages.some(isTerminalResponseEvent));
+        } finally {
+          // A persistence failure can notify the client before the detached
+          // performance sample settles. Drain it before the next fake clock.
+          client.close();
+          await sessionLifetime;
+        }
       }),
     );
   } finally {
