@@ -1,4 +1,4 @@
-import { ModifierLimitError, ModifierRuntimeError } from './errors.ts';
+import { ModifierLimitError, ModifierRuntimeError, ModifierValidationError } from './errors.ts';
 import { compileModifier, ModifierContext, type ModifierDecision } from './expression.ts';
 import { checkText, TextLimitError, TextVault } from './text.ts';
 import {
@@ -54,6 +54,8 @@ class Session implements ModifierSession {
   private readonly requests: Rule[] = [];
   private readonly outputs: Rule[] = [];
   private readonly vault = new TextVault();
+  // One separator between adjacent fields in the aggregate review text.
+  private remainingInput = MODIFIER_TEXT_LIMIT + 1;
   private remainingText = 32 * MODIFIER_TEXT_LIMIT;
   private remainingCalls = 262_144;
 
@@ -132,6 +134,8 @@ class Session implements ModifierSession {
     if (!this.hasInput) return text;
     const ctx = new ModifierContext(this.vault);
     for (const rule of this.inputs) text = this.transform(rule, text, role, ctx);
+    this.remainingInput -= text.length + 1;
+    if (this.remainingInput < 0) throw new ModifierLimitError(this.inputs.at(-1)!.id);
     return text;
   }
 
@@ -175,7 +179,16 @@ class Session implements ModifierSession {
 export const createModifierSession = (
   modifiers: readonly Modifier[],
   { model, protocol, stream }: ModifierMetadata,
-): ModifierSession => new Session(modifiers, { model, protocol, stream });
+): ModifierSession => {
+  try {
+    return new Session(modifiers, { model, protocol, stream });
+  } catch (cause) {
+    // A stale stored expression must go through the same public error path as
+    // evaluation failures. The operator-only preview keeps validation detail.
+    if (cause instanceof ModifierValidationError) throw new ModifierRuntimeError(cause.modifierId, { cause });
+    throw cause;
+  }
+};
 
 // The preview uses the exact same evaluator. Model reviews are simulated, and
 // the post-input text is echoed to exercise output rules without a dial.

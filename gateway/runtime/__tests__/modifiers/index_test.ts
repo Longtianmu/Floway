@@ -4,6 +4,7 @@ import {
   createModifierSession,
   ModifierLimitError,
   ModifierRuntimeError,
+  ModifierValidationError,
   previewModifiers,
   validateModifiers,
 } from '../../src/modifiers/index.ts';
@@ -44,6 +45,34 @@ test('empty modifier lists and disabled scripts bypass the engine', async () => 
   expect(session.input('secret@example.invalid', 'user')).toBe('secret@example.invalid');
   expect(await session.request('unchanged')).toEqual({ action: 'pass' });
   expect(session.output('reply')).toBe('reply');
+});
+
+test('an invalid stored program fails closed with a safe runtime error and its original validation cause', async () => {
+  const rule = { ...example('mask'), expression: '"private literal" + unknown' };
+  expect(() => createModifierSession([rule], meta)).toThrow(expect.objectContaining({
+    name: 'ModifierRuntimeError',
+    modifierId: rule.id,
+    message: 'Modifier evaluation failed',
+    cause: expect.any(ModifierValidationError),
+  }));
+  await expect(previewModifiers({ text: 'input', modifiers: [rule], model: 'test', decision: false }))
+    .rejects.toBeInstanceOf(ModifierValidationError);
+});
+
+test('a single turn bounds the sum of the final edited fields, including history and separators', () => {
+  const expand = example('redact', { pattern: 'a', replacement: 'x'.repeat(1024) });
+  const part = 'a'.repeat(1024);
+  const session = createModifierSession([expand], meta);
+  expect(session.input(part, 'user')).toHaveLength(MODIFIER_TEXT_LIMIT / 2);
+  expect(() => session.input(part, 'assistant')).toThrow(ModifierLimitError);
+
+  const compacted = createModifierSession([expand, example('compact', { limit: '3' })], meta);
+  expect(compacted.input(part, 'user')).toBe('x…x');
+  expect(compacted.input(part, 'assistant')).toBe('x…x');
+  const unchanged = createModifierSession([{ ...example('redact'), expression: 'text' }], meta);
+  expect(unchanged.input('a'.repeat(MODIFIER_TEXT_LIMIT - 1), 'user')).toHaveLength(MODIFIER_TEXT_LIMIT - 1);
+  expect(unchanged.input('', 'tool')).toBe('');
+  expect(() => unchanged.input('', 'system')).toThrow(ModifierLimitError);
 });
 
 test('keyword rejection stops later checks, and Decision receives the configured model, sanitized text and question', async () => {
