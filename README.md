@@ -38,6 +38,10 @@ Add an upstream under **Providers → Upstreams**, then create a key under
 **Services → API keys**. Use the API key in your client code or configure your
 agents to use Floway as a provider through **Agent Setup**.
 
+Administrators can use **Playground → Modifiers** to [edit and preview CEL
+rules](gateway/modifiers.md) for text limits, redaction, keyword checks and
+Decision model review.
+
 ## Development
 
 ```bash
