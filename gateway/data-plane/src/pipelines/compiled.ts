@@ -30,6 +30,7 @@ import {
 } from './common/index.ts';
 import { openaiCompletionsRoute } from './completions/openai-completions/index.ts';
 import {
+  decisionSubRequestPipeline,
   geminiDecisionsRoute,
   openAiDecisionsRoute,
   typesafeSystemOneRoute,
@@ -121,6 +122,7 @@ const compileHttpRoute = (route: GatewayHttpRoute): CompiledGatewayHttpRoute => 
 const compileAllDataPlanePipelines = () => ({
   subRequests: {
     alphaSearch: compile(alphaSearchSubRequestPipeline),
+    decision: compile(decisionSubRequestPipeline),
     openaiImagesEdits: compile(openaiImagesEditsSubRequestPipeline),
     openaiImagesGenerations: compile(openaiImagesGenerationsSubRequestPipeline),
   },

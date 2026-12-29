@@ -7,6 +7,7 @@ import {
   createRetainOnClientDisconnectStage,
   defineHttpRoute,
   encodeHttpStage,
+  GATEWAY_CORE_REQUEST,
   GATEWAY_CORE_RESPONSE,
   GATEWAY_TARGET_REQUEST,
   gatewaySpace,
@@ -65,7 +66,7 @@ const decisionTokenUsage = (usage: DecisionUsage): TokenUsage | null => {
   });
 };
 
-const createDecisionRoute = (sourceProtocol: DecisionProtocol) => {
+const createDecisionPipelines = (sourceProtocol: DecisionProtocol) => {
   const decisionTarget = compose({
     name: `gateway:decision:${sourceProtocol}:target`,
     spaces: [gatewaySpace, protocolOpSpaces.decision],
@@ -87,7 +88,33 @@ const createDecisionRoute = (sourceProtocol: DecisionProtocol) => {
     ],
   });
 
-  return defineHttpRoute(
+  // Internal reviews enter below HTTP parsing and encoding. They use the
+  // same caller-scoped candidate resolution, failover and metering as /v1.
+  const core = compose({
+    name: `gateway:decision:${sourceProtocol}:core`,
+    spaces: [gatewaySpace, decisionRenderedSpace],
+    request: GATEWAY_CORE_REQUEST,
+    response: GATEWAY_CORE_RESPONSE,
+    stages: [
+      createResolveCandidatesStage({
+        kind: 'decision',
+        supports: candidate =>
+          candidate.model.endpoints.decision !== undefined
+          && candidate.model.decisionTarget !== undefined,
+        missingModelError: modelId =>
+          decisionGatewayError(sourceProtocol, 404, `Model ${modelId} is not available on any configured upstream.`),
+        unsupportedModelError: modelId =>
+          decisionGatewayError(sourceProtocol, 400, `Model ${modelId} does not support decision.`),
+      }),
+      createFilterDecisionCandidatesStage(sourceProtocol),
+      runFailoverStage,
+      createTranslateDecisionStage(sourceProtocol).to({
+        target: decisionTarget,
+      }),
+    ],
+  });
+
+  const route = defineHttpRoute(
     compose({
       name: `gateway:decision:${sourceProtocol}`,
       spaces: [gatewaySpace, decisionRenderedSpace],
@@ -100,27 +127,14 @@ const createDecisionRoute = (sourceProtocol: DecisionProtocol) => {
           name: `gateway:decision:${sourceProtocol}:encode-protocol-response`,
           wrapNonJson: decisionWrapNonJsonError(sourceProtocol),
         }),
-        createResolveCandidatesStage({
-          kind: 'decision',
-          supports: candidate =>
-            candidate.model.endpoints.decision !== undefined
-            && candidate.model.decisionTarget !== undefined,
-          missingModelError: modelId =>
-            decisionGatewayError(sourceProtocol, 404, `Model ${modelId} is not available on any configured upstream.`),
-          unsupportedModelError: modelId =>
-            decisionGatewayError(sourceProtocol, 400, `Model ${modelId} does not support decision.`),
-        }),
-        createFilterDecisionCandidatesStage(sourceProtocol),
-        runFailoverStage,
-        createTranslateDecisionStage(sourceProtocol).to({
-          target: decisionTarget,
-        }),
+        core,
       ],
     }),
     renderDecisionHostError(sourceProtocol),
   );
+  return { core, route };
 };
 
-export const typesafeSystemOneRoute = createDecisionRoute('typesafe-systemone');
-export const openAiDecisionsRoute = createDecisionRoute('openai-decisions');
-export const geminiDecisionsRoute = createDecisionRoute('gemini-decisions');
+export const { route: typesafeSystemOneRoute } = createDecisionPipelines('typesafe-systemone');
+export const { core: decisionSubRequestPipeline, route: openAiDecisionsRoute } = createDecisionPipelines('openai-decisions');
+export const { route: geminiDecisionsRoute } = createDecisionPipelines('gemini-decisions');
