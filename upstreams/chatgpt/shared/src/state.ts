@@ -30,6 +30,9 @@ export interface ChatGPTAccessTokenEntry {
 export interface ChatGPTQuotaSnapshot {
   observed_at: string;
   active_limit?: string;
+  // Header windows can belong to a different metric family than the active limit.
+  // https://github.com/openai/codex/blob/6c0c6759d0617d7670826b61aca0a931bbb6db1f/codex-rs/codex-api/src/rate_limits.rs#L53-L80
+  metric_limit?: string;
   plan_type?: string;
 
   primary_used_percent?: number;

@@ -27,7 +27,7 @@ const chatgptQuotaRestrictionUntil = (snapshot: ChatGPTQuotaSnapshot): string | 
   return resets.length > 0 ? new Date(Math.max(...resets)).toISOString() : undefined;
 };
 
-const projectChatGPTQuota = (snapshot: ChatGPTQuotaSnapshot): ChatGPTQuotaSnapshot => {
+const projectChatGPTQuota = ({ metric_limit: _metricLimit, ...snapshot }: ChatGPTQuotaSnapshot): ChatGPTQuotaSnapshot => {
   if (snapshot.ratelimited_until === undefined) return snapshot;
   const { ratelimited_until: _legacyUntil, ...reading } = snapshot;
   const until = chatgptQuotaRestrictionUntil(reading);
@@ -224,18 +224,20 @@ export const putChatGPTQuota = async (
   upstreamId: string,
   accountId: string | null,
   snapshot: ChatGPTQuotaSnapshot,
+  metricLimit?: string,
 ): Promise<void> => {
   const fetchedAt = Date.parse(snapshot.observed_at);
+  const data = metricLimit === undefined || metricLimit === snapshot.active_limit ? snapshot : { ...snapshot, metric_limit: metricLimit };
   await repo.upstreams.saveState(upstreamId, current => {
     const state = readChatGPTUpstreamState(current);
     const idx = findChatGPTAccountIndex(state, accountId);
     if (idx < 0) throw new Error(`putChatGPTQuota: ChatGPT account ${accountId} not found in upstream ${upstreamId}`);
     return replaceChatGPTAccount(state, idx, account => ({
       ...account,
-      quotaSnapshot: { ...account.quotaSnapshot ?? {}, [chatgptQuotaActiveLimitKey(snapshot)]: { fetchedAt, data: snapshot } },
+      quotaSnapshot: { ...account.quotaSnapshot ?? {}, [chatgptQuotaActiveLimitKey(snapshot)]: { fetchedAt, data } },
     }));
   });
-  await recordUpstreamMetrics(repo, upstreamId, chatgptMetrics(snapshot), fetchedAt);
+  await recordUpstreamMetrics(repo, upstreamId, chatgptMetrics(snapshot, metricLimit), fetchedAt);
 };
 
 // A successful earned reset invalidates every locally observed window. Do not
