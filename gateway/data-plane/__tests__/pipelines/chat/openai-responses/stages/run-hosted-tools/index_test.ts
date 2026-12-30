@@ -251,6 +251,31 @@ describe('OpenAI Responses hosted-tools ReAct loop and sub-request boundaries', 
     expect(await env.repo.webSearchUsage.listAll()).toMatchObject([{ action: 'search', requests: 2 }]);
   });
 
+  it('synthesizes only a declared query for unsigned image-only history without repeating the search', async () => {
+    const { env, model } = await searchEnv();
+    const readConfig = vi.spyOn(env.repo.webSearchConfig, 'get');
+    const calls = vi.fn(() => Response.json({ results: [] }));
+    const sent: unknown[] = [];
+    const { response, bodyText } = await withStubResponses({
+      onGenerate: async ({ payload }) => {
+        sent.push(...payload.input);
+        return { response: { kind: 'events', events: makeSimpleResponseEvents({ model }).map(event => ok(event)) } };
+      },
+    }, async () => await withMockedFetch(calls, async () =>
+      await invokeHttpEntry(getCompiledDataPlane().httpRoutes.openaiResponses, env, {
+        body: {
+          model, tools: [{ type: 'web_search', search_content_types: ['image'] }],
+          input: [{ type: 'web_search_call', action: { type: 'search', query: 'photo' } }, { role: 'user', content: 'Continue' }],
+        },
+      })));
+    expect(response.status, bodyText).toBe(200);
+    expect(sent).toContainEqual(expect.objectContaining({ type: 'function_call', arguments: '{"image_query":[{"q":"photo"}]}' }));
+    expect(sent).toContainEqual(expect.objectContaining({ type: 'function_call_output', output: expect.stringContaining('not preserved') }));
+    expect(readConfig).not.toHaveBeenCalled();
+    expect(calls).not.toHaveBeenCalled();
+    expect(await env.repo.webSearchUsage.listAll()).toEqual([]);
+  });
+
   it('replays a signed v1 text search without outputText or a live tool declaration', async () => {
     const { env, model } = await searchEnv();
     const action = { type: 'search', query: 'old' };
@@ -519,6 +544,7 @@ describe('OpenAI Responses hosted-tools ReAct loop and sub-request boundaries', 
   it.each([
     { commands: { search_query: [{ q: 'alpha query' }] }, forward: true },
     { commands: { image_query: [{ q: 'photo' }], open: null }, forward: true },
+    { commands: { open: [{ ref_id: 'turn0search0', lineno: 4 }], click: [{ ref_id: 'turn0search0', id: 2 }] }, forward: true },
     { commands: { image_query: [], extension: { query: 'future' } }, forward: true },
     { commands: { image_query: [], open: null, response_length: 'short' }, forward: false },
   ])('runs Alpha only for non-empty search commands and returns feedback for $commands', async ({ commands, forward }) => {
