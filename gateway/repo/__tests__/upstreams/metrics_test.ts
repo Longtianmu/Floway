@@ -51,6 +51,43 @@ for (const [name, create] of [
         point(70_000, 2), point(100_000, 7, other), point(190_000, 4), point(200_000, 8, other), point(310_000, 6),
       ]);
     });
+
+    it('seeks the last sample before the cutoff for each name and label set on one upstream', async () => {
+      const repo = (await create()).upstreamMetrics;
+      const chat = { name: 'quota.remaining', labels: { quota: 'chat' } };
+      const weekly = { name: 'quota.used', labels: { window: 'weekly' } };
+      expect(await repo.latestPerSeries('up-1', 250_000)).toEqual([]);
+      await repo.record(point(250_000, 0, { name: 'balance', labels: {} }));
+      await repo.record(point(70_000, 2));
+      await repo.record(point(190_000, 4));
+      await repo.record(point(250_000, 5));
+      await repo.record(point(200_000, 8, chat));
+      await repo.record(point(120_000, 6, weekly));
+      await repo.record({ ...point(230_000, 9, weekly), upstreamId: 'up-2' });
+      expect(await repo.latestPerSeries('up-1', 250_000)).toEqual([
+        point(200_000, 8, chat), point(190_000, 4), point(120_000, 6, weekly),
+      ]);
+    });
+
+    it('ignores initial and repeated full readings and checks the previous sample across a cursor', async () => {
+      const repo = (await create()).upstreamMetrics;
+      const percent = { name: 'percent', labels: {} };
+      const values = [0, 20, 0, 0, 100, 100, 0, 100, 0, 100];
+      for (const [i, value] of values.entries()) await repo.record(point(i * 60_000, value, percent));
+      expect(await repo.resetStarts('up-1', percent, 0, 480_000, undefined, 4)).toEqual([360_000, 120_000]);
+      expect(await repo.resetStarts('up-1', percent, 100, 600_000, 240_000, 2)).toEqual([240_000, 420_000]);
+    });
+
+    it('requires a rising balance and simultaneous allowance samples for an absolute refill', async () => {
+      const repo = (await create()).upstreamMetrics;
+      const balance = { name: 'balance', labels: {} };
+      const cap = { name: 'cap', labels: {} };
+      for (const [i, [amount, limit]] of ([[40, 100], [40, 40], [20, 100], [100, 100], [50, 100], [100, 100]] as const).entries()) {
+        await repo.record(point(i * 60_000, amount, balance));
+        await repo.record(point(i * 60_000 + (i === 2 ? 1 : 0), limit, cap));
+      }
+      expect(await repo.resetStarts('up-1', balance, cap, 360_000, undefined, 2)).toEqual([300_000]);
+    });
   });
 }
 

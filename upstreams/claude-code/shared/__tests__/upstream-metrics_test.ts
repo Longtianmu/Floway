@@ -1,7 +1,14 @@
 import { expect, it } from 'vitest';
 
 import { parseClaudeCodeQuotaHeaders } from '../src/quota.ts';
-import { claudeCodeProbeMetrics, claudeCodeQuotaMetrics } from '../src/upstream-metrics.ts';
+import { claudeCodeProbeMetrics, claudeCodeQuotaMetrics, resolveUpstreamMetricDisplays } from '../src/upstream-metrics.ts';
+
+it('recognizes refills for subscription windows only', () => {
+  const samples = ['five_hour', 'seven_day', 'seven_day_sonnet', 'seven_day_opus', 'extra_usage', 'other'].map(quota =>
+    ({ name: 'quota.utilization', labels: { quota }, timestamp: 1_000, value: 0 }));
+  const series = resolveUpstreamMetricDisplays(samples, { quotaDisplay: 'remaining' });
+  expect(series.map(item => item.display.resetAt)).toEqual([0, 0, 0, 0, undefined, undefined]);
+});
 
 it('records header fractions and probe percentages as one canonical percent metric', () => {
   const snapshot = parseClaudeCodeQuotaHeaders(new Headers({ 'anthropic-ratelimit-unified-5h-utilization': '0.25', 'anthropic-ratelimit-unified-7d-utilization': '0.5' }));

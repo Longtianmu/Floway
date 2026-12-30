@@ -28,7 +28,7 @@ import { controlPlaneModels } from './models/routes.ts';
 import { performanceOverview } from './performance/routes.ts';
 import { createPluginRoutes, createPluginSdkRoutes, PLUGINS_API_BASE_PATH } from './plugins/routes.ts';
 import { createProxy, deleteProxy, listAllBackoffs, listProxies, listProxyBackoffs, listProxyOptions, resetProxyBackoffs, testProxy, updateProxy } from './proxies/routes.ts';
-import { accessRecordBody, upstreamMetricsQuery, upstreamOptionsQuery, authLoginBody, changeOwnPasswordBody, clientSettingsOverridesBody, updateOwnEmailBody, updateOwnPreferencesBody, createAliasBody, createGroupBody, createKeyBody, createProxyBody, createUserBody, exportQuery, importBody, modelsQuery, oidcCompleteBody, passkeyLoginFinishBody, passkeyRegisterFinishBody, performanceQuery, proxyOptionsQuery, renamePasskeyBody, resetBackoffBody, reorderAccessRecordsBody, reorderUpstreamsBody, resolveAccessBody, rotateKeyBody, singleSignOnSettingsSchema, singleSignOnTestBody, siteSettingsBody, testProxyBody, tokenUsageOverviewQuery, tokenUsageQuery, updateAliasBody, updateGroupBody, updateKeyBody, updateProxyBody, updateUpstreamBody, updateUserBody, webSearchConfigSchema, webSearchUsageQuery } from './schemas.ts';
+import { accessRecordBody, upstreamMetricsQuery, upstreamMetricSeriesQuery, upstreamMetricResetsBody, upstreamOptionsQuery, authLoginBody, changeOwnPasswordBody, clientSettingsOverridesBody, updateOwnEmailBody, updateOwnPreferencesBody, createAliasBody, createGroupBody, createKeyBody, createProxyBody, createUserBody, exportQuery, importBody, modelsQuery, oidcCompleteBody, passkeyLoginFinishBody, passkeyRegisterFinishBody, performanceQuery, proxyOptionsQuery, renamePasskeyBody, resetBackoffBody, reorderAccessRecordsBody, reorderUpstreamsBody, resolveAccessBody, rotateKeyBody, singleSignOnSettingsSchema, singleSignOnTestBody, siteSettingsBody, testProxyBody, tokenUsageOverviewQuery, tokenUsageQuery, updateAliasBody, updateGroupBody, updateKeyBody, updateProxyBody, updateUpstreamBody, updateUserBody, webSearchConfigSchema, webSearchUsageQuery } from './schemas.ts';
 import { getWebSearchConfigRoute, putWebSearchConfigRoute, testWebSearchConfigRoute } from './search-config/routes.ts';
 import { webSearchUsage } from './search-usage/routes.ts';
 import { withContextKindLease } from './shared/plugin-lease.ts';
@@ -37,7 +37,7 @@ import { getSingleSignOn, putSingleSignOn, testSingleSignOn } from './single-sig
 import { getSiteSettings, putSiteSettings } from './site-settings/routes.ts';
 import { tokenUsageOverview } from './token-usage/overview.ts';
 import { tokenUsage } from './token-usage/routes.ts';
-import { upstreamMetrics } from './upstream-metrics/routes.ts';
+import { upstreamMetrics, upstreamMetricSeries, upstreamMetricResets } from './upstream-metrics/routes.ts';
 import { createFetchSavedModels } from './upstreams/models.ts';
 import { createUpstreamRouteHandlers } from './upstreams/routes.ts';
 import { changeOwnPassword, createUser, deleteUser, deleteUserPasskeys, getUserDirectory, listUsers, releaseRemovedUser, updateOwnEmail, updateOwnPreferences, updateUser } from './users/routes.ts';
@@ -266,6 +266,8 @@ export const createControlPlaneRoutes = <const Registrations extends readonly An
     .get('/api/search-usage', zValidator('query', webSearchUsageQuery), webSearchUsage)
     .get('/api/performance/overview', zValidator('query', performanceQuery), performanceOverview)
     .get('/api/upstream-metrics', zValidator('query', upstreamMetricsQuery), upstreamMetrics)
+    .get('/api/upstream-metrics/series', zValidator('query', upstreamMetricSeriesQuery), upstreamMetricSeries)
+    .post('/api/upstream-metrics/resets', zValidator('json', upstreamMetricResetsBody), upstreamMetricResets)
     .get('/api/models', zValidator('query', modelsQuery), controlPlaneModels)
     .get('/api/upstreams', listUpstreams)
     .get('/api/upstreams/blueprint', adminOnlyMiddleware, getUpstreamBlueprint)
