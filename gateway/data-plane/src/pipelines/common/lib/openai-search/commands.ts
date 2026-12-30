@@ -107,9 +107,9 @@ export const parseOpenAISearchCommands = (args: Record<string, unknown>): Parsed
       }
       const id = commands.length;
       if (kind === 'search' || kind === 'image-search') {
-        const query = stringField(record, 'q').trim();
+        const query = stringField(record, 'q');
         const attempted = { kind, id, query };
-        if (record === undefined || query === '') {
+        if (record === undefined || query.trim() === '') {
           commands.push({ kind: 'invalid', attempted, title: 'Missing argument', message: missingArgError('q') });
           continue;
         }

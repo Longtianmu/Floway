@@ -220,7 +220,7 @@ describe('/alpha/search data plane', () => {
         commands: {
           find: [{ ref_id: url, pattern: 'body' }],
           open: [{ ref_id: ` ${url} ` }],
-          search_query: [{ q: 'first', domains: ['example.com', 'blocked.com'], recency: 7 }, { q: 'second' }],
+          search_query: [{ q: 'first', domains: ['example.com', 'blocked.com'], recency: 7 }, { q: 'second', domains: [] }],
           response_length: 'short',
           image_query: [{ q: 'photo', domains: ['example.com'] }],
         },
@@ -231,7 +231,7 @@ describe('/alpha/search data plane', () => {
       expect(calls.map(call => call.body)).toEqual(expect.arrayContaining([
         expect.objectContaining({ urls: [url] }),
         expect.objectContaining({ query: 'first', max_results: 10, include_domains: ['example.com'], time_range: 'week' }),
-        expect.objectContaining({ query: 'second' }),
+        expect.objectContaining({ query: 'second', include_domains: ['example.com', 'other.com'] }),
         expect.objectContaining({ query: 'photo', include_images: true, include_domains: ['example.com'] }),
       ]));
       expect(calls.map(call => call.url).toSorted()).toEqual([
@@ -253,6 +253,16 @@ describe('/alpha/search data plane', () => {
       expect(usage).toMatchObject([{ action: 'search', requests: 1 }]);
       expect(body.output).toContain('snippet A');
       expect(body.output).toContain(url);
+    });
+
+    it('keeps an empty tool allowlist restrictive even with empty text query domains', async () => {
+      const { body, calls, usage } = await postLocal({
+        settings: { filters: { allowed_domains: [] } },
+        commands: { search_query: [{ q: 'docs', domains: [] }], image_query: [{ q: 'photo' }] },
+      });
+      expect(body.output).toMatch(/docs.*no results.*photo.*no results/s);
+      expect(calls).toEqual([]);
+      expect(usage).toEqual([]);
     });
 
     it('keeps filtered and malformed commands in place without dialing the backend', async () => {

@@ -55,7 +55,6 @@ import {
   type OpenAIResponsesOutputWebSearchCall,
   type OpenAIResponsesTool,
   type OpenAIResponsesWebSearchAction,
-  type OpenAIResponsesWebSearchImageResult,
   type OpenAIResponsesWebSearchResult,
   type OpenAIResponsesWebSearchTextResult,
   type OpenAIResponsesWebSearchTool,
@@ -342,7 +341,7 @@ const projectResponsesSearch = (
   case 'image-search': {
     const queries: string[] = [];
     const results: OpenAIResponsesWebSearchTextResult[] = [];
-    const imageResults: OpenAIResponsesWebSearchImageResult[] = [];
+    const imageResults: OpenAIResponsesWebSearchResult[] = [];
     const imageOutput: string[] = [];
     const textQueries: string[] = [];
     const sources: { type: 'url'; url: string }[] = [];
@@ -361,6 +360,9 @@ const projectResponsesSearch = (
       if (command.kind === 'image-search') {
         const { outputText, images } = renderImageSearchOutcome(command.query, outcome, caption);
         imageOutput.push(outputText);
+        // Keep diagnostics in the public projection only. The signed output
+        // already contains the image failure in its original query group.
+        if (outcome.status === 'failed') imageResults.push(...renderSearchOutcomeEntries(outcome).map(toWebSearchTextResult));
         for (const { imageUrl, sourceUrl, description } of images) {
           if (sourceUrl === undefined) continue;
           imageResults.push({
