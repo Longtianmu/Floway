@@ -13,6 +13,7 @@ import {
   gatewaySpace,
   INBOUND_HTTP_REQUEST,
   INBOUND_HTTP_RESPONSE,
+  readHttpRequestStage,
   usageEntryFromTokenUsage,
 } from '../common/index.ts';
 import { geminiQuotaErrorPayload } from '../common/lib/gemini-errors.ts';
@@ -95,6 +96,7 @@ const createDecisionRoute = (sourceProtocol: DecisionProtocol) => {
       request: INBOUND_HTTP_REQUEST,
       response: INBOUND_HTTP_RESPONSE,
       stages: [
+        readHttpRequestStage,
         createParseDecisionHttpStage(sourceProtocol),
         encodeHttpStage,
         createEncodeProtocolResponseStage({

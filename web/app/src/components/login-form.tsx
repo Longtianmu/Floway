@@ -11,7 +11,7 @@ import { SINGLE_SIGN_ON_ERROR_PARAM, singleSignOnFailureMessage } from '../auth/
 import { useTranslation } from '../i18n/translation';
 import { useBootstrapStore } from '../stores/bootstrap-store';
 import { FlowayLogo } from './logo';
-import { Input, CONTROL_ROW_CLASS, OutcomeMessageBar, Panel } from '@floway-dev/web-ui';
+import { Input, CONTROL_ROW_CLASS, OutcomeMessageBar, Panel, documentAddress } from '@floway-dev/web-ui';
 import { Button, Field, Spinner } from '@floway-dev/web-winui';
 
 const USERNAME_PATTERN = /^[a-zA-Z0-9_.-]{1,64}$/;
@@ -272,12 +272,11 @@ export function LoginForm() {
               /* A document navigation: the gateway answers it with a redirect to
                  the identity provider. */
               <Button
+                {...documentAddress(singleSignOn.startUrl, () => setIsRedirecting(true))}
                 as="a"
                 className={`w-full ${CONTROL_ROW_CLASS}`}
                 disabledFocusable={isBusy}
-                href={singleSignOn.startUrl}
                 icon={isRedirecting ? <Spinner size="tiny" /> : <CloudLink20Regular />}
-                onClick={() => setIsRedirecting(true)}
               >
                 {t('auth.singleSignOn.action', { provider: singleSignOn.providerName })}
               </Button>
