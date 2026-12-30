@@ -4,7 +4,6 @@ import {
   createReadHttpRequestStage,
   createResolveCandidatesStage,
   defineHttpRoute,
-  encodeHttpStage,
   gatewaySpace,
   INBOUND_HTTP_REQUEST,
   INBOUND_HTTP_RESPONSE,
@@ -16,6 +15,7 @@ import {
   createUnwrapAffinityStage,
 } from '../../common/index.ts';
 import { geminiGenerateContentCountTokensTarget } from '../../gemini-generate-content/target.ts';
+import { openaiResponsesInputTokensTarget } from '../../openai-responses/target.ts';
 import {
   projectAnthropicMessagesAffinityIngress,
   unwrapAnthropicMessagesAffinity,
@@ -50,6 +50,7 @@ import {
   protocolOpSpaces,
   type ProtocolOperationResult,
   type UpstreamModel,
+  type UpstreamSnapshot,
 } from '@floway-dev/upstream';
 import { modelSupportsTextOutput } from '@floway-dev/upstream-shared';
 
@@ -62,6 +63,7 @@ const prepareAnthropicMessagesCountTokensWebSearchStage = defineStep({
   name: 'gateway:anthropic-messages-count-tokens:prepare-web-search',
   request: {
     needs: {
+      upstream: required<UpstreamSnapshot>(),
       model: required<UpstreamModel>(),
       payload: required<AnthropicMessagesPayload<TextValue>>(),
     },
@@ -73,7 +75,7 @@ const prepareAnthropicMessagesCountTokensWebSearchStage = defineStep({
     response: required<ProtocolOperationResult<'anthropicMessagesCountTokens'>>(),
   },
   execute: async (req, scope) => {
-    const targetApi = anthropicMessagesCountTokensTargetPicker.pick(req.model.endpoints);
+    const targetApi = anthropicMessagesCountTokensTargetPicker.pick(req.upstream.kind, req.model.endpoints);
     if (!shouldRunWebSearchShim(targetApi, req.model.options)) {
       return await scope.next(req);
     }
@@ -98,11 +100,12 @@ export const anthropicMessagesCountTokensRoute = defineHttpRoute(
     stages: [
       createReadHttpRequestStage(ANTHROPIC_MESSAGES_PAYLOAD_SPILL_SCHEMA),
       parseAnthropicMessagesCountTokensHttpStage,
-      encodeHttpStage,
       encodeAnthropicMessagesCountTokensResponseStage,
       createResolveCandidatesStage({
         kind: 'generation',
-        supports: candidate => modelSupportsTextOutput(candidate.model) && anthropicMessagesCountTokensTargetPicker.canServe(candidate.model.endpoints),
+        supports: candidate =>
+          modelSupportsTextOutput(candidate.model)
+          && anthropicMessagesCountTokensTargetPicker.canServe(candidate.upstream.kind, candidate.model.endpoints),
         missingModelError: anthropicMessagesMissingModelError,
         unsupportedModelError: anthropicMessagesUnsupportedModelError('/messages/count_tokens'),
       }),
@@ -119,6 +122,7 @@ export const anthropicMessagesCountTokensRoute = defineHttpRoute(
       stripAnthropicMessagesBillingAttributionStage,
       routeAnthropicMessagesCountTokensTargetStage.to({
         self: anthropicMessagesCountTokensTarget,
+        openaiResponses: openaiResponsesInputTokensTarget,
         geminiGenerateContent: geminiGenerateContentCountTokensTarget,
       }),
     ],

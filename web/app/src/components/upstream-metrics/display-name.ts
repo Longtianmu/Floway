@@ -1,5 +1,5 @@
 import type { TFunction } from '../../i18n/translation';
-import { upstreamWebRegistry } from '../../upstreams';
+import { translateUpstreamKey, upstreamWebRegistry } from '../../upstreams';
 import type { UpstreamMetricsMetadata } from './data';
 import {
   resolveUpstreamMetricDisplaySeries,
@@ -17,34 +17,40 @@ export interface ResolvedUpstreamMetricDisplaySeries extends Omit<UpstreamMetric
 }
 
 // Each upstream web registration declares the metric translation keys its shared
-// resolver may emit; this boundary validates every open key against the
-// registered set so an unknown key fails loudly instead of rendering verbatim.
-const knownMetricLabelKeys = (): ReadonlySet<string> =>
-  new Set(upstreamWebRegistry.list().flatMap(registration => registration.metricLabelKeys ?? []));
-
-const translatedKey = (key: string): string => {
-  if (!knownMetricLabelKeys().has(key)) throw new TypeError(`Unknown upstream metric label key: ${key}`);
+// resolver may emit; this boundary validates every open key against the owning
+// registration's declared set so an unknown key fails loudly instead of
+// rendering verbatim.
+const translatedKey = (
+  key: string,
+  allowedKeys: ReadonlySet<string>,
+): string => {
+  if (!allowedKeys.has(key)) throw new TypeError(`Unknown upstream metric label key: ${key}`);
   return key;
 };
 
 const decodeUpstreamMetrics = (
-  kind: UpstreamMetricsMetadata['kind'],
   samples: readonly UpstreamMetricSample[],
   options: UpstreamMetricDisplayOptions,
   registration?: AnyUpstreamWebRegistration,
 ): UpstreamMetricDisplaySeries[] => {
-  const resolver = (registration ?? upstreamWebRegistry.find(kind))?.resolveMetricDisplays;
+  const resolver = registration?.resolveMetricDisplays;
   return resolver !== undefined
     ? resolver(samples, options)
     : resolveUpstreamMetricDisplaySeries(samples, options, () => null);
 };
 
-export const upstreamMetricDisplayName = (
-  display: Pick<UpstreamMetricDisplay, 'name' | 'labelKey' | 'labelValues' | 'windowSeconds'>,
+type MetricLabel = Pick<UpstreamMetricDisplay, 'name' | 'labelKey' | 'labelValues' | 'windowSeconds'>;
+
+const localizeDisplay = (
+  kind: UpstreamMetricsMetadata['kind'],
+  display: MetricLabel,
   t: TFunction,
+  allowedKeys: ReadonlySet<string>,
 ): string => {
   if (display.windowSeconds === null) {
-    return display.labelKey === null ? display.name : t(translatedKey(display.labelKey), display.labelValues);
+    return display.labelKey === null
+      ? display.name
+      : translateUpstreamKey(kind, translatedKey(display.labelKey, allowedKeys), { t, values: display.labelValues });
   }
   const seconds = display.windowSeconds;
   const window = seconds % 86_400 === 0 ? t('monitoring.upstreams.windows.days', { count: seconds / 86_400 })
@@ -53,8 +59,13 @@ export const upstreamMetricDisplayName = (
         : t('monitoring.upstreams.windows.seconds', { count: seconds });
   return display.labelKey === null
     ? display.name === '' ? window : t('monitoring.upstreams.series.window', { name: display.name, window })
-    : t(translatedKey(display.labelKey), { ...display.labelValues, window });
+    : translateUpstreamKey(kind, translatedKey(display.labelKey, allowedKeys), { t, values: { ...display.labelValues, window } });
 };
+
+export const upstreamMetricDisplayName = (
+  display: MetricLabel & Pick<UpstreamMetricsMetadata, 'kind'>,
+  t: TFunction,
+): string => localizeDisplay(display.kind, display, t, new Set(upstreamWebRegistry.find(display.kind)?.metricLabelKeys ?? []));
 
 export const resolveUpstreamMetricDisplays = (
   upstream: UpstreamMetricsMetadata,
@@ -62,7 +73,11 @@ export const resolveUpstreamMetricDisplays = (
   t: TFunction,
   options: UpstreamMetricDisplayOptions,
   registration?: AnyUpstreamWebRegistration,
-): ResolvedUpstreamMetricDisplaySeries[] => decodeUpstreamMetrics(upstream.kind, samples, options, registration).map(series => ({
-  ...series,
-  display: { ...series.display, name: upstreamMetricDisplayName(series.display, t) },
-}));
+): ResolvedUpstreamMetricDisplaySeries[] => {
+  const resolvedRegistration = registration ?? upstreamWebRegistry.find(upstream.kind);
+  const allowedKeys = new Set(resolvedRegistration?.metricLabelKeys ?? []);
+  return decodeUpstreamMetrics(samples, options, resolvedRegistration).map(series => ({
+    ...series,
+    display: { ...series.display, name: localizeDisplay(upstream.kind, series.display, t, allowedKeys) },
+  }));
+};

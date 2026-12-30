@@ -10,7 +10,12 @@ export const deploymentSchemaQuery = `SELECT
   blobs.api_key_id, blobs.item_id, blobs.blob_index, blobs.file_key,
   plugins.id, plugins.archive_key, plugins.manifest_json, plugins.server_status, plugins.server_compat_fingerprint,
   dump_record_blobs.file_key, users.email, site_settings.offload_large_request_fields,
-  external_identities.user_id, sessions.expires_at, single_sign_on_settings.enabled
+  external_identities.user_id, sessions.expires_at, single_sign_on_settings.enabled,
+  plugin_kv.plugin_id, plugin_kv.key, plugin_kv.value_json, plugin_kv.version, plugin_kv.expires_at, plugin_kv.updated_at,
+  plugin_files.plugin_id, plugin_files.key, plugin_files.storage_key, plugin_files.content_type,
+  plugin_files.size_bytes, plugin_files.expires_at, plugin_files.updated_at,
+  plugin_scheduled_jobs.plugin_id, plugin_scheduled_jobs.job_id, plugin_scheduled_jobs.last_run_at,
+  plugin_scheduled_jobs.locked_until, plugin_scheduled_jobs.lock_token, plugin_scheduled_jobs.last_error
 FROM upstreams u
 CROSS JOIN upstream_models m
 CROSS JOIN upstream_manual_models manual
@@ -29,4 +34,7 @@ CROSS JOIN site_settings
 CROSS JOIN external_identities
 CROSS JOIN sessions
 CROSS JOIN single_sign_on_settings
+CROSS JOIN plugin_kv
+CROSS JOIN plugin_files
+CROSS JOIN plugin_scheduled_jobs
 LIMIT 0`;

@@ -2,7 +2,6 @@ import { NavigationRegular } from '@fluentui/react-icons';
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Navigate,
-  redirect,
   useLocation,
   useMatches,
   useNavigationType,
@@ -10,6 +9,7 @@ import {
 } from 'react-router';
 
 import type { AuthUser } from '../api/auth';
+import { signInPathForLocation } from '../auth/return-to';
 import { FlowayLogo } from '../components/logo';
 import { pageFrameTransitionClass, usePageFrames } from '../components/page-frames';
 import { Sidebar } from '../components/sidebar/nav';
@@ -20,7 +20,7 @@ import { useAuthStore } from '../stores/auth-store';
 import type { Route } from './+types/dashboard';
 import type { DashboardOutletContext } from './dashboard-context';
 import { isDashboardWorkspaceHandle, readDashboardSubpageRoot } from './dashboard-route-handle';
-import { loadDashboardSession, requireDashboardSession } from './guards';
+import { requireDashboardUser } from './guards';
 import { revalidateOnPathnameChange } from './revalidation';
 import { readRestoredScrollTop, saveScrollPosition } from './scroll-restoration';
 import { prefersReducedMotion, type PageTransitionKind } from '@floway-dev/web-lib';
@@ -88,15 +88,9 @@ export const resolveDashboardTransition = ({
   return 'entrance';
 };
 
-export async function clientLoader() {
-  requireDashboardSession();
-  const user = await loadDashboardSession(useAuthStore.getState().refresh());
-  if (user) {
-    return null;
-  }
-  const error = useAuthStore.getState().error;
-  if (error) throw new Error(error.message, { cause: error });
-  throw redirect('/');
+export async function clientLoader({ request }: Route.ClientLoaderArgs) {
+  await requireDashboardUser(request, 'refresh');
+  return null;
 }
 
 export const shouldRevalidate = revalidateOnPathnameChange;
@@ -105,7 +99,9 @@ export const shouldRevalidate = revalidateOnPathnameChange;
 // rather than a user-or-null: a hook cannot run behind a condition.
 export default function Dashboard({}: Route.ComponentProps) {
   const user = useAuthStore(state => state.session?.user ?? null);
-  if (!user) return <Navigate replace to="/" />;
+  const signedOut = useAuthStore(state => state.signedOut);
+  const location = useLocation();
+  if (!user) return <Navigate replace to={signedOut ? '/' : signInPathForLocation(location)} />;
   return <DashboardShell user={user} />;
 }
 

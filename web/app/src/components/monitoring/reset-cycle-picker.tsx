@@ -51,7 +51,7 @@ export function ResetCyclePicker(props: PickerProps) {
     <Button onClick={() => finish()}>{t('ui.cancel')}</Button>
   </div>;
   const selected = windows.find(item => item.key === key) ?? windows[0]!;
-  const names = windows.map(item => upstreamMetricDisplayName(item.display, t));
+  const names = windows.map(item => upstreamMetricDisplayName({ ...item.display, kind: item.rule.kind }, t));
   const label = (index: number) => names.indexOf(names[index]!) === names.lastIndexOf(names[index]!) ? names[index]! : windows[index]!.key;
   return <div className={PANEL_STACK_CLASS}>
     <Field label={t('monitoring.controls.cycle.window')}>

@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react';
 
-import type { Route } from './+types/dashboard-admin-quotas';
-import { requireDashboardSession } from './guards';
 import { changeQuota, loadQuotas, type Quota } from '../components/user-quotas/data';
 import { QuotaDialog } from '../components/user-quotas/dialog';
 import { QuotaTable } from '../components/user-quotas/table';
 import { useTranslation } from '../i18n/translation';
+import type { Route } from './+types/dashboard-admin-quotas';
+import { requireDashboardSession } from './guards';
 import {
   ConfirmDialog,
   PageHeader,
@@ -18,7 +18,7 @@ import {
 } from '@floway-dev/web-ui';
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
-  requireDashboardSession();
+  requireDashboardSession(request);
   return await loadQuotas(request.signal);
 }
 

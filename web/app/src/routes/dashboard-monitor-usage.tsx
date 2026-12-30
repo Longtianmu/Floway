@@ -35,7 +35,7 @@ type LoaderData = Omit<Awaited<ReturnType<typeof loadUsagePageData>>, 'range'> &
 };
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs): Promise<LoaderData> {
-  const user = await requireDashboardUser();
+  const user = await requireDashboardUser(request);
   const parsed = parseUsageUrlState(new URL(request.url).searchParams);
   const scoped = scopeMonitoringIdentity(parsed.groupBy, parsed.filters, {
     currentUserId: String(user.id),

@@ -25,7 +25,7 @@ import {
   CUSTOM_API_KEY_MAX_LENGTH,
   hasOpenIdScope,
   isMetricsBucketGranularity,
-  isValidCodexAutoApprovalPattern,
+  isValidModelPattern,
   KEY_SOURCES,
   normalizeClientSettingsOverrides,
   OPENAI_RESPONSES_RETENTION_MAX_SECONDS,
@@ -260,6 +260,7 @@ const streamingHttpProtocolBooleansSchema = z.object({
   anthropicMessages: z.boolean().exactOptional(),
   geminiGenerateContent: z.boolean().exactOptional(),
   openaiCompletions: z.boolean().exactOptional(),
+  openaiAudioSpeech: z.boolean().exactOptional(),
   openaiAudioTranscriptions: z.boolean().exactOptional(),
 }).strict();
 
@@ -274,8 +275,8 @@ const earlyStreamResponseOverrideSchema = z.discriminatedUnion('mode', [
   }).strict(),
 ]);
 
-const codexAutoApprovalModelsSchema = z.array(
-  z.string().refine(isValidCodexAutoApprovalPattern, 'Enter a non-empty regular expression.'),
+const modelPatternListSchema = z.array(
+  z.string().refine(isValidModelPattern, 'Enter a non-empty regular expression.'),
 );
 
 export const clientSettingsOverridesBody = z.object({
@@ -285,7 +286,8 @@ export const clientSettingsOverridesBody = z.object({
   streamItemSerialization: z.enum(STREAM_ITEM_SERIALIZATION_VALUES).exactOptional(),
   openaiResponsesPingKeepAlive: z.boolean().exactOptional(),
   anthropicMessagesCacheTtl: z.enum(ANTHROPIC_MESSAGES_CACHE_TTL_VALUES).exactOptional(),
-  codexAutoApprovalModels: codexAutoApprovalModelsSchema.exactOptional(),
+  anthropicMessagesSafeguardsModels: modelPatternListSchema.exactOptional(),
+  codexAutoApprovalModels: modelPatternListSchema.exactOptional(),
 }).strict().transform(normalizeClientSettingsOverrides);
 
 export const createKeyBody = z.object({

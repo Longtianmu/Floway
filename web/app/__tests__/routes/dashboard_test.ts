@@ -41,7 +41,7 @@ test('dashboard navigation refreshes capability fields from auth/me without eage
     throw new Error(`Unexpected dashboard layout fetch: ${pathname}`);
   }));
 
-  await clientLoader();
+  await clientLoader({ request: new Request('http://localhost/dashboard/providers/upstreams') } as never);
   expect(useAuthStore.getState().session?.user.canViewUpstreams).toBe(true);
   expect(requestedPaths).toEqual(['/auth/me']);
 });
@@ -57,7 +57,8 @@ test('parallel dashboard guards surface the same maintenance failure and retain 
     }
     return fetch();
   });
-  const pending = [clientLoader(), requireDashboardUser(), requireDashboardAdmin(), requireDashboardPermissions()];
+  const request = new Request('http://localhost/dashboard/admin/quotas');
+  const pending = [clientLoader({ request } as never), requireDashboardUser(request), requireDashboardAdmin(request), requireDashboardPermissions(request)];
   const results = await Promise.allSettled(pending);
   const error = useAuthStore.getState().error;
   expect(fetch).toHaveBeenCalledTimes(1);
@@ -70,15 +71,19 @@ test('parallel dashboard guards surface the same maintenance failure and retain 
   fetch.mockResolvedValueOnce(Response.json({
     user: testSessionUser({ id: 2, username: 'alice', isAdmin: false, canViewPermissions: false }),
   }));
-  expect(await clientLoader()).toBeNull();
+  expect(await clientLoader({ request } as never)).toBeNull();
   expect(useAuthStore.getState().session?.user.username).toBe('alice');
-  await expect(requireDashboardAdmin()).rejects.toMatchObject({ status: 302 });
+  await expect(requireDashboardAdmin(request)).rejects.toMatchObject({ status: 302 });
 });
 
 test('an invalidated dashboard session retains its login redirect', async () => {
   setSessionToken('expired');
   vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 401 })));
-  await expect(clientLoader()).rejects.toMatchObject({ status: 302 });
+  const request = new Request('http://localhost/dashboard/admin/quotas');
+  const result = await clientLoader({ request } as never).catch((error: unknown) => error);
+  expect(result).toBeInstanceOf(Response);
+  expect((result as Response).status).toBe(302);
+  expect((result as Response).headers.get('location')).toBe('/?return_to=%2Fdashboard%2Fadmin%2Fquotas');
   expect(getSessionToken()).toBeNull();
   expect(useAuthStore.getState().error).toBeNull();
 });
@@ -86,7 +91,8 @@ test('an invalidated dashboard session retains its login redirect', async () => 
 test('the dashboard propagates an unmarked server error with its cause', async () => {
   setSessionToken('still-valid');
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'Upstream unavailable' }, { status: 503 })));
-  await expect(clientLoader()).rejects.toMatchObject({ message: 'Upstream unavailable', cause: { status: 503 } });
+  const request = new Request('http://localhost/dashboard/admin/quotas');
+  await expect(clientLoader({ request } as never)).rejects.toMatchObject({ message: 'Upstream unavailable', cause: { status: 503 } });
   expect(getSessionToken()).toBe('still-valid');
 });
 

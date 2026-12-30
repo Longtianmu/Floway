@@ -6,7 +6,6 @@ import { PASSWORD_HASH_SCHEME } from '../shared/passwords.ts';
 import { parseUpstreamIdsValue } from '../shared/upstream-ids.ts';
 import { accessRecordInputSchema } from '@floway-dev/gateway-access-control';
 import type { AccessRecordInput } from '@floway-dev/gateway-access-control';
-import type { WithUpstreamKind } from '@floway-dev/gateway-catalog';
 import {
   CLIENT_SETTINGS_OVERRIDE_SCOPES,
   isWebSearchBackendName,
@@ -22,6 +21,7 @@ import {
   type UserPreferences,
   type WebSearchUsageRecord,
 } from '@floway-dev/gateway-contracts';
+import type { WithPluginLease } from '@floway-dev/gateway-plugins-shared';
 import type { ApiKey, ClientSettingsRecord, ExternalIdentity, Group, Passkey, QuotaRecord, SingleSignOnSettings, SiteSettings, UsageSettlement, User } from '@floway-dev/gateway-repo';
 import { quotaRecordSchema, parseServerSecret, SEED_ADMIN_USER_ID } from '@floway-dev/gateway-repo';
 import type { WebSearchConfig } from '@floway-dev/gateway-web-search';
@@ -604,10 +604,10 @@ const usageSettlementSchema = z.object({
 const parseUpstreamsCollection = async (
   value: unknown,
   registry: UpstreamControlPlaneRegistry,
-  withUpstreamKind?: WithUpstreamKind,
+  withPluginLease?: WithPluginLease,
 ): Promise<{ type: 'ok'; records: ImportedUpstream[] } | { type: 'invalid'; error: string }> => {
   const schema = createUpstreamWireSchema(registry);
-  if (withUpstreamKind === undefined) {
+  if (withPluginLease === undefined) {
     return parseCollection('upstreams', schema, value, { arrayError: 'upstreams must be an array' });
   }
 
@@ -643,7 +643,7 @@ const parseUpstreamsCollection = async (
     if (kind === null) {
       parseGroup();
     } else {
-      await withUpstreamKind(kind, async () => {
+      await withPluginLease({ upstreams: [kind] }, async () => {
         parseGroup();
       });
     }
@@ -661,7 +661,7 @@ const parseUpstreamsCollection = async (
 export const parseImportData = async (
   value: unknown,
   registry: UpstreamControlPlaneRegistry,
-  withUpstreamKind?: WithUpstreamKind,
+  withPluginLease?: WithPluginLease,
 ): Promise<ImportDataParseResult> => {
   if (!isRecord(value)) return { type: 'invalid', error: 'data is required' };
 
@@ -799,7 +799,7 @@ export const parseImportData = async (
   if (new Set(settlements.records.map(record => record.id)).size !== settlements.records.length) {
     return { type: 'invalid', error: 'invalid usageSettlements: duplicate settlement id' };
   }
-  const upstreams = await parseUpstreamsCollection(value.upstreams, registry, withUpstreamKind);
+  const upstreams = await parseUpstreamsCollection(value.upstreams, registry, withPluginLease);
   if (upstreams.type === 'invalid') return upstreams;
   const upstreamIds = new Map<string, number>();
   for (let index = 0; index < upstreams.records.length; index++) {

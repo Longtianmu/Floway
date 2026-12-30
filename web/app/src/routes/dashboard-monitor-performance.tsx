@@ -92,7 +92,7 @@ type RankingRead = {
 const singleUpstream = ({ upstream }: PerformanceFilters) => upstream.length === 1 ? upstream[0]! : null;
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs): Promise<LoaderData> {
-  const user = await requireDashboardUser();
+  const user = await requireDashboardUser(request);
   const parsed = parsePerformanceUrlState(new URL(request.url).searchParams);
   const scoped = scopeMonitoringIdentity(parsed.groupBy, parsed.filters, {
     currentUserId: String(user.id),
