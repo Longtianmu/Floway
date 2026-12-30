@@ -74,7 +74,7 @@ export interface PerformanceOverviewView {
     userIds: number[];
   };
   users: Array<{ id: number; username: string }>;
-  upstreams: Array<{ id: string; name: string; hue: number }>;
+  upstreams: Array<{ id: string; name: string; hue: number; kind?: string }>;
   keys: Array<{ id: string; name: string; createdAt: string }>;
 }
 

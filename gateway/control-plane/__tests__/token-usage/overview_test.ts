@@ -103,7 +103,9 @@ test('/api/token-usage/overview shows the union of visible user rows and upstrea
   assertEquals(body.buckets[0]!.axes.none[0]?.requests, 7);
   assertEquals(body.buckets[0]!.axes.userId.map((row: { group: string; requests: number }) => [row.group, row.requests]), [['1', 5], ['2', 2]]);
   assertEquals(body.buckets[0]!.dimensionValues.upstreams, ['upstream:up-a', 'upstream:up-b']);
-  assertEquals(body.upstreams.map((upstream: { id: string; name: string }) => [upstream.id, upstream.name]), [['up-a', 'A'], ['up-b', 'B']]);
+  assertEquals(body.upstreams.map(({ id, name }) => [id, name]), [['up-a', 'A'], ['up-b', 'B']]);
+  expect(body.upstreams[0]).not.toHaveProperty('kind');
+  expect(body.upstreams[1]?.kind).toBe('custom');
   assertEquals(body.users.map((user: { id: number }) => user.id), [1, 2]);
 });
 

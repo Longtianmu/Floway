@@ -156,7 +156,11 @@ export const monitoringUpstreamMetadata = (
   const visibleUpstreamIds = new Set([...identity.visibleUpstreams, ...revealedUpstreamIds]);
   return identity.upstreams
     .filter(upstream => visibleUpstreamIds.has(upstream.id))
-    .map(upstream => ({ id: upstream.id, name: upstream.name, hue: upstream.hue }))
+    .map(({ id, name, hue, kind }) => ({
+      id, name, hue,
+      // Participation in a user's traffic alone does not grant access to subscription metrics.
+      ...(identity.visibleUpstreams.has(id) && { kind }),
+    }))
     .sort((left, right) => left.id.localeCompare(right.id));
 };
 

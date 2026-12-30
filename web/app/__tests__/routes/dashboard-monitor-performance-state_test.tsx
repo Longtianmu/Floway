@@ -8,6 +8,7 @@ import { parsePerformanceUrlState, type PerformanceDisplayRecord, type Performan
 import { i18n } from '../../src/i18n';
 import DashboardMonitorPerformance from '../../src/routes/dashboard-monitor-performance';
 import { useAuthStore } from '../../src/stores/auth-store';
+import { resetHistory } from '../components/monitoring/reset-fixture';
 import { primeDefaultSession } from '../test-session';
 import { stubLocalStorage } from '@floway-dev/web-lib/testing';
 import { OutcomeToastProvider } from '@floway-dev/web-ui';
@@ -87,6 +88,47 @@ const chartTitle = (metric: { ttft: string } | { tail: number }) => i18n.t('moni
 });
 
 describe('Performance table state', () => {
+  it('commits the cycle query for one upstream and leaves that cycle when clearing the scope', async () => {
+    const history = resetHistory(loadedAt);
+    const upstreams = [{ id: 'up-1', kind: 'claude-code', name: 'Studio', hue: 210 }];
+    const requests: URL[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), 'http://localhost');
+      requests.push(url);
+      if (url.pathname.startsWith('/api/upstream-metrics/')) return history.respond(url, init);
+      if (url.pathname === '/api/performance/overview') {
+        const start = url.searchParams.get('start');
+        return Response.json({
+          reset: true, start, end: url.searchParams.get('end'), cursor: start,
+          edges: { ttft_ms: [], tpot_us: [] }, scope: { actorId: 1, ownedKeyIds: [], visibility: 'all' },
+          metadataVisibility: { complete: true, userIds: [], upstreamIds: [] }, users: [], upstreams, keys: [],
+          buckets: [{
+            start, end: url.searchParams.get('end'), bucket: start, rows: [],
+            dimensionValues: { ...overview.dimensionValues, upstreams: ['up-1'] },
+          }],
+        });
+      }
+      throw new Error(`Unexpected request to ${url.pathname}`);
+    }));
+    const { router } = renderPage('fu=up-1', { ...overview, upstreams, dimensionValues: { ...overview.dimensionValues, upstreams: ['up-1'] } });
+    fireEvent.click(await screen.findByRole('radio', { name: 'By Reset Cycle' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Older cycle' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(urlSearch(router).get('r')).toBe('reset-cycle'));
+    expect(urlSearch(router).get('start')).toBe(String(history.range(1).start));
+    const readings = requests.find(url => url.pathname === '/api/performance/overview');
+    expect(readings?.searchParams.get('filter_upstream')).toBe('up-1');
+    expect(readings?.searchParams.get('start')).toBe('2026-08-05T04');
+    expect(readings?.searchParams.get('end')).toBe('2026-08-05T09');
+
+    requests.length = 0;
+    fireEvent.click(screen.getByRole('combobox', { name: 'Upstream' }));
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'All upstreams' }));
+    await waitFor(() => expect(screen.queryByRole('radio', { name: 'By Reset Cycle' })).toBeNull());
+    await waitFor(() => expect(urlSearch(router).has('r')).toBe(false));
+    expect(requests.map(url => url.pathname)).toEqual(['/api/performance/overview']);
+  });
+
   it('keeps the active tab and table until the new ranking loads in the in-progress page window', async () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(loadedAt + 3_600_000);
     const queries: URLSearchParams[] = [];

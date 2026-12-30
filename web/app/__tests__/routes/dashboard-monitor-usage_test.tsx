@@ -4,9 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { dashboardFixedBucketFrames } from '../../src/components/monitoring/dashboard-time';
 import { createUsageOverviewLoader } from '../../src/components/usage/data';
+import { serializeUsageUrlState } from '../../src/components/usage/url-state';
 import { i18n } from '../../src/i18n';
 import DashboardMonitorUsage, { clientLoader } from '../../src/routes/dashboard-monitor-usage';
 import { useAuthStore } from '../../src/stores/auth-store';
+import { resetHistory } from '../components/monitoring/reset-fixture';
 import { primeDefaultSession, testSessionUser } from '../test-session';
 import { stubLocalStorage } from '@floway-dev/web-lib/testing';
 import { OutcomeToastProvider } from '@floway-dev/web-ui';
@@ -121,6 +123,47 @@ describe('usage dimension controls', () => {
 
     await clientLoader({ request: new Request('http://localhost/dashboard/monitor/usage') } as never);
     expect(requestedView).toBe('self-by-key');
+  });
+
+  it('restores a historical cycle only for the single upstream named by the usage filter', async () => {
+    primeDefaultSession();
+    const history = resetHistory(loadedAt);
+    const range = history.range(2);
+    const requests: URL[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), 'http://localhost');
+      requests.push(url);
+      if (url.pathname === '/api/plugins/web-runtime' || url.pathname.startsWith('/api/upstream-metrics/')) return history.respond(url, init);
+      if (url.pathname === '/api/token-usage/overview') return Response.json({
+        cursor: 'first', reset: true, start: url.searchParams.get('start'), end: url.searchParams.get('end'),
+        buckets: [], scope: { actorId: 1, ownedKeyIds: [], visibility: 'all' },
+        metadataVisibility: { complete: true, userIds: [1], upstreamIds: ['up-1'] },
+        users: [{ id: 1, username: 'admin' }], upstreams: [{ id: 'up-1', kind: 'claude-code', name: 'Studio', hue: 210 }], keys: [],
+      });
+      if (url.pathname === '/api/search-usage') return Response.json({ view: 'self-by-key', records: [], keys: [] });
+      throw new Error(`Unexpected request to ${url.pathname}`);
+    }));
+    const load = (upstream: string[]) => {
+      const search = serializeUsageUrlState({ ...loaderData.state, range, filters: { ...loaderData.state.filters, upstream } });
+      return clientLoader({ request: new Request(`http://localhost/dashboard/monitor/usage?${search}`) } as never);
+    };
+    const selected = await load(['upstream:up-1']);
+    expect(selected.state.range).toMatchObject(range);
+    expect(requests.some(url => url.pathname === '/api/search-usage')).toBe(false);
+    expect(requests.find(url => url.pathname === '/api/upstream-metrics/series')?.searchParams.get('upstream_id')).toBe('up-1');
+    const overview = requests.find(url => url.pathname === '/api/token-usage/overview');
+    expect(overview?.searchParams.get('start')).toBe('2026-08-04T23');
+    expect(overview?.searchParams.get('end')).toBe('2026-08-05T04');
+    const { unmount } = renderPage(selected);
+    expect(screen.getByRole('radio', { name: 'By Reset Cycle' }).getAttribute('aria-checked')).toBe('true');
+    unmount();
+
+    for (const upstream of [[], ['upstream:up-1', 'upstream:up-2']]) {
+      requests.length = 0;
+      const result = await load(upstream);
+      expect(result.state.range).toBe('today');
+      expect(requests.some(url => url.pathname.startsWith('/api/upstream-metrics/'))).toBe(false);
+    }
   });
 
   it('retries a failed grouping when the operator selects it again', async () => {

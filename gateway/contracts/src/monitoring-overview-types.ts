@@ -24,6 +24,6 @@ export interface MonitoringOverviewSnapshot<Bucket> {
   scope: MonitoringOverviewScope;
   metadataVisibility: { complete: boolean; userIds: number[]; upstreamIds: string[] };
   users: MonitoringUserMetadata[];
-  upstreams: Array<{ id: string; name: string; hue: number }>;
+  upstreams: Array<{ id: string; name: string; hue: number; kind?: string }>;
   keys: MonitoringKeyMetadata[];
 }

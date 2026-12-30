@@ -36,6 +36,7 @@ export interface UsageOverviewResponse {
 }
 
 export interface UsageUpstream {
+  kind?: string;
   id: string;
   name: string;
   hue: number;
