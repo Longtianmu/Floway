@@ -1,6 +1,7 @@
 import { api, callApi, type ApiResult } from '../../api/client';
 import { dashboardFixedRangeQuery, type ChartBucket } from '../monitoring/dashboard-time';
 import { groupModelNames } from '../monitoring/model-grouping';
+import { prepareResetSource } from '../monitoring/reset-cycles';
 import { canContinueMonitoringSnapshot, mergeMonitoringSnapshot, sameMonitoringBucketGrid, sameMonitoringScope } from '../monitoring/snapshot';
 import {
   resolvePerformanceGroup,
@@ -75,7 +76,9 @@ const fetchDataset = async (request: WindowQuery, now: number, previous?: Perfor
   if (previous !== undefined && !result.data.reset && !sameMonitoringScope(result.data.scope, previous.snapshot.scope)) {
     return await fetchDataset(request, now);
   }
-  return { data: { request, snapshot: mergeMonitoringSnapshot(previous?.snapshot, decode(result.data), request.start), loadedAt: now } };
+  const snapshot = mergeMonitoringSnapshot(previous?.snapshot, decode(result.data), request.start);
+  if (request.filter_upstream.length === 1) await prepareResetSource(request.filter_upstream[0]!, snapshot.upstreams);
+  return { data: { request, snapshot, loadedAt: now } };
 };
 
 export const createPerformanceLoader = (initial?: PerformanceDataset) => {

@@ -1,6 +1,6 @@
 import { api, callApi, type ApiResult } from '../../api/client';
 import { dashboardFixedRangeQuery, isResetRange } from '../monitoring/dashboard-time';
-import { resolveResetRange } from '../monitoring/reset-cycles';
+import { prepareResetSource, resolveResetRange } from '../monitoring/reset-cycles';
 import { canContinueMonitoringSnapshot, mergeMonitoringSnapshot, sameMonitoringBucketGrid, sameMonitoringScope } from '../monitoring/snapshot';
 import { usageOverviewForDisplay } from './overview';
 import type {
@@ -122,6 +122,7 @@ export const loadUsagePageData = async (
       searchResult = await loadSearch(searchView);
     }
   }
+  if (usageResult.data && !signal.aborted) await prepareResetSource(singleUsageUpstream(filters), usageResult.data.upstreams);
   const searchData = searchResult?.data ?? null;
   if (searchData !== null && (Array.isArray(searchData) || searchData.view !== searchView)) {
     throw new TypeError(`Search usage response does not match the requested ${searchView} view`);

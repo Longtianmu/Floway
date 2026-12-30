@@ -7,8 +7,15 @@ import { upstreamMetricIdentityKey } from '@floway-dev/upstream-shared';
 
 type Source = { id: string; kind?: string };
 
+// Only resolve the selected vendor, before committing a filtered overview.
+export const prepareResetSource = async (id: string | null, sources: readonly Source[]) => {
+  if (id === null) return;
+  const kind = sources.find(source => source.id === id)?.kind;
+  if (kind) await ensureUpstreamKindsResolved([kind]);
+};
+
 export const useResetUpstreamId = (id: string | null, sources: readonly Source[] | undefined) => {
-  const kind = sources?.find(source => source.id === id)?.kind;
+  const kind = id === null ? null : sources?.find(source => source.id === id)?.kind;
   const registration = useUpstreamWebRegistration(kind ?? null);
   return registration?.resolveMetricDisplays ? id : null;
 };
@@ -37,27 +44,16 @@ const readResets = (json: ResetQuery, signal: AbortSignal) =>
   callApi(() => api.api['upstream-metrics'].resets.$post({ json }, { init: { signal } }));
 
 export type ResetWindow = ReturnType<typeof resetWindows>[number];
-export type ResetPage = { starts: number[]; index: number; older: boolean; newer: boolean };
+export type ResetPage = { starts: number[]; end: number | null; older: boolean };
 
-// The inclusive forward page owns the cursor. Reverse it so the combined
-// boundaries run newest first, even when a URL opens deep in history.
 export const loadResetPage = async (
-  upstreamId: string, { identity, rule }: ResetWindow, at: number, cursor: number | undefined, signal: AbortSignal,
+  upstreamId: string, { identity, rule }: ResetWindow, at: number, end: number | null, signal: AbortSignal,
 ): Promise<ApiResult<ResetPage>> => {
-  const read = (before: number, from?: number) => readResets({
-    upstream_id: upstreamId, kind: rule.kind, metric: identity, full: rule.full, view: 'history',
-    before, ...(from !== undefined && { from }),
+  const result = await readResets({
+    upstream_id: upstreamId, kind: rule.kind, metric: identity, full: rule.full, view: 'history', before: end ?? at,
   }, signal);
-  const [past, recent] = await Promise.all([read(cursor ?? at), cursor === undefined ? null : read(at, cursor)]);
-  if (past.error) return past;
-  if (recent?.error) return recent;
-  const newer = recent?.data.starts.toReversed() ?? [];
-  return {
-    data: {
-      starts: [...newer, ...past.data.starts], index: Math.max(0, newer.length - 1),
-      older: past.data.hasMore, newer: recent?.data.hasMore ?? false,
-    },
-  };
+  if (result.error) return result;
+  return { data: { starts: result.data.starts, end, older: result.data.hasMore } };
 };
 
 // Recheck URL boundaries against the selected upstream. Only an open cycle follows a new reset.

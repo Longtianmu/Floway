@@ -52,36 +52,71 @@ test('only Custom opens a day range and the second date closes and applies once'
   expect(screen.queryByRole('button', { name: 'Choose date range' })).toBeNull();
 });
 
-test('browses earlier cycles and switches quota windows before applying the displayed time span', async () => {
+test('arrow keys can pass both pickers without opening a dialog or starting a query', () => {
+  renderEditor('today', resetHistory(now));
+  const custom = screen.getByRole('radio', { name: 'Custom' });
+  const cycle = screen.getByRole('radio', { name: 'By Reset Cycle' });
+  fireEvent.keyDown(screen.getByRole('radio', { name: '30 days' }), { key: 'ArrowRight' });
+  expect(document.activeElement).toBe(custom);
+  fireEvent.keyDown(custom, { key: 'ArrowRight' });
+  expect(document.activeElement).toBe(cycle);
+  expect(globalThis.fetch).not.toHaveBeenCalled();
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('switches windows and selects a previous interval without changing the active preset before commit', async () => {
   const history = resetHistory(now);
-  const { change, editing } = renderEditor('today', history);
+  const { change, editing, commit } = renderEditor('today', history);
   const trigger = screen.getByRole('radio', { name: 'By Reset Cycle' });
   trigger.focus();
   fireEvent.click(trigger);
-  expect(await screen.findByText('Current cycle')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Newer cycle' }).getAttribute('aria-disabled')).toBe('true');
-  const older = screen.getByRole('button', { name: 'Older cycle' });
-  fireEvent.click(older);
-  expect(screen.getByText('Previous cycle')).toBeTruthy();
-  fireEvent.click(older);
-  expect(screen.getByText('2 cycles ago')).toBeTruthy();
-  expect(screen.getByText('2026/10/10 01:40')).toBeTruthy();
-  expect(screen.getByText('2026/10/10 06:40')).toBeTruthy();
-  fireEvent.click(older);
-  expect(older.getAttribute('aria-disabled')).toBe('true');
-  expect(change).not.toHaveBeenCalled();
-
+  expect(await screen.findByText('Since last reset')).toBeTruthy();
+  expect(screen.getAllByRole('menuitemradio')).toHaveLength(4);
+  expect(trigger.getAttribute('aria-checked')).toBe('false');
   fireEvent.click(screen.getByRole('combobox', { name: 'Quota window' }));
   const weekly = screen.getByRole('option', { name: '7-day remaining' });
   fireEvent.pointerDown(weekly);
   fireEvent.click(weekly);
-  expect(await screen.findByText('Current cycle')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Older cycle' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  await waitFor(() => expect(screen.getAllByRole('menuitemradio')).toHaveLength(3));
+  expect(change).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /Previous interval/ }));
   expect(change.mock.calls).toMatchObject([[history.range(1, 1)]]);
   expect(screen.queryByRole('dialog', { name: 'Choose reset cycle' })).toBeNull();
   expect(editing.mock.calls).toEqual([[true], [false]]);
   expect(document.activeElement).toBe(trigger);
+  expect(trigger.getAttribute('aria-checked')).toBe('false');
+  commit(history.range(1, 1));
+  expect(trigger.getAttribute('aria-checked')).toBe('true');
+});
+
+test('older history keeps the page boundary as its first exclusive end', async () => {
+  const history = resetHistory(now);
+  history.metrics.length = 1;
+  const starts = history.metrics[0]!.starts;
+  for (let i = starts.length; i < 26; i++) starts.push(starts.at(-1)! - 5 * 3_600_000);
+  const { change } = renderEditor('today', history);
+  fireEvent.click(screen.getByRole('radio', { name: 'By Reset Cycle' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Older cycles' }));
+  await screen.findByRole('menuitem', { name: 'Latest cycles' });
+  expect(screen.queryByRole('combobox')).toBeNull();
+  const options = screen.getAllByRole('menuitemradio');
+  expect(options).toHaveLength(2);
+  fireEvent.click(options[0]!);
+  expect(change.mock.calls).toMatchObject([[history.range(24)]]);
+});
+
+test('Escape while loading history prevents a late flyout', async () => {
+  const history = resetHistory(now);
+  const { editing } = renderEditor('today', history);
+  const delayed = Promise.withResolvers<Response>();
+  vi.mocked(globalThis.fetch).mockReturnValueOnce(delayed.promise);
+  const trigger = screen.getByRole('radio', { name: 'By Reset Cycle' });
+  fireEvent.click(trigger);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.keyDown(trigger, { key: 'Escape' });
+  await act(async () => delayed.resolve(Response.json({ kind: null, records: [] })));
+  expect(editing.mock.calls).toEqual([[true], [false]]);
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 test('offers no date range until a refill has been observed', async () => {
@@ -90,8 +125,8 @@ test('offers no date range until a refill has been observed', async () => {
   const { change } = renderEditor('today', history);
   fireEvent.click(screen.getByRole('radio', { name: 'By Reset Cycle' }));
   expect(await screen.findByText('No quota resets observed yet')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('combobox')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
   expect(change).not.toHaveBeenCalled();
 });
 

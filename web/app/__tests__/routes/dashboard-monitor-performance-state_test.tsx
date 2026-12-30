@@ -112,8 +112,7 @@ describe('Performance table state', () => {
     }));
     const { router } = renderPage('fu=up-1', { ...overview, upstreams, dimensionValues: { ...overview.dimensionValues, upstreams: ['up-1'] } });
     fireEvent.click(await screen.findByRole('radio', { name: 'By Reset Cycle' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Older cycle' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Previous interval/ }));
     await waitFor(() => expect(urlSearch(router).get('r')).toBe('reset-cycle'));
     expect(urlSearch(router).get('start')).toBe(String(history.range(1).start));
     const readings = requests.find(url => url.pathname === '/api/performance/overview');

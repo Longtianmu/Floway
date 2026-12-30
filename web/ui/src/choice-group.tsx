@@ -160,6 +160,7 @@ const useStyles = makeStyles({
 export interface ChoiceGroupItem {
   button?: boolean;
   ariaExpanded?: boolean;
+  ariaLabel?: string;
   ariaControls?: string;
   elementRef?: (element: HTMLElement | null) => void;
   value: string;
@@ -214,7 +215,9 @@ export function ChoiceGroup({
     event.preventDefault();
     const next = choices[(choices.indexOf(event.target as HTMLElement) + step + choices.length) % choices.length];
     next.focus();
-    next.click();
+    // A dialog requires explicit activation. Arrowing past it must not move
+    // focus out of the group before the next choice can be reached.
+    if (!next.hasAttribute('aria-haspopup')) next.click();
   };
 
   return <div aria-label={ariaLabel} aria-readonly={readOnly === true ? true : undefined} className={styles.root} onKeyDown={handleKeyDown} role="radiogroup">
@@ -223,6 +226,7 @@ export function ChoiceGroup({
       if (item.button) return <button
         aria-checked={value === item.value}
         aria-disabled={itemDisabled ? true : undefined}
+        aria-label={item.ariaLabel}
         aria-controls={item.ariaControls}
         aria-expanded={item.ariaExpanded}
         aria-haspopup={item.ariaExpanded === undefined ? undefined : 'dialog'}

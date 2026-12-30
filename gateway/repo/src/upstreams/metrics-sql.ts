@@ -106,7 +106,7 @@ export class SqlUpstreamMetricsRepo implements UpstreamMetricsRepo {
     const allowance = typeof full === 'number' ? null : encodeIdentity(full);
     const refill = full === 0 ? 'sample.value = 0 AND prior.value > 0'
       : full === 100 ? 'sample.value = 100 AND prior.value < 100'
-        : `sample.value > prior.value AND EXISTS (
+        : `sample.value > 0 AND sample.value > prior.value AND EXISTS (
             SELECT 1 FROM upstream_metrics cap JOIN upstream_metrics old_cap USING (upstream_id, metric_name, metric_labels)
             WHERE cap.upstream_id = sample.upstream_id AND cap.metric_name = ? AND cap.metric_labels = ?
               AND cap.timestamp = sample.timestamp AND cap.value > 0 AND sample.value = cap.value

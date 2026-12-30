@@ -25,7 +25,8 @@ export const resetHistory = (at: number, upstreamId = 'up-1') => {
     const { starts } = metrics.find(item => item.identity.labels.quota === metric.labels.quota)!;
     const page = starts.filter(time => time < before && (from === undefined || time >= from));
     if (from !== undefined) page.reverse();
-    return Response.json({ starts: view === 'cycle' ? page.slice(0, from === undefined ? 1 : 2) : page, hasMore: false });
+    const limit = view === 'cycle' ? (from === undefined ? 1 : 2) : 24;
+    return Response.json({ starts: page.slice(0, limit), hasMore: page.length > limit });
   };
   return { upstreamId, metrics, range, respond };
 };

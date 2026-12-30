@@ -1,4 +1,3 @@
-import { ChevronLeftRegular, ChevronRightRegular } from '@fluentui/react-icons';
 import { useEffect, useRef, useState } from 'react';
 
 import type { ApiResult } from '../../api/client';
@@ -9,8 +8,9 @@ import { isResetRange, type DashboardRange, type DashboardResetRange } from './d
 import { loadResetPage, readMetricSeries, resetWindows, type ResetPage, type ResetWindow } from './reset-cycles';
 import { upstreamMetricIdentityKey } from '@floway-dev/upstream-shared';
 import { numericDate, numericTime } from '@floway-dev/web-lib';
-import { Dropdown, PANEL_STACK_CLASS, TIGHT_STACK_CLASS, TooltipIconButton } from '@floway-dev/web-ui';
-import { Button, Field, Option, Text } from '@floway-dev/web-winui';
+import { Dropdown, OutcomeMessageBar } from '@floway-dev/web-ui';
+import { ScrollArea } from '@floway-dev/web-ui/scroll-area';
+import { Button, Field, MenuItem, MenuItemRadio, MenuList, Option, Text } from '@floway-dev/web-winui';
 
 interface Selection {
   window: ResetWindow;
@@ -29,20 +29,21 @@ export const prepareResetPicker = async (
   const active = isResetRange(range) && range.upstreamId === upstreamId ? range : null;
   const key = active && upstreamMetricIdentityKey(active.metric);
   const window = windows.find(item => item.key === key) ?? windows[0]!;
-  const cursor = active && active.end !== null && window.key === key ? active.start : undefined;
-  const result = await loadResetPage(upstreamId, window, at, cursor, signal);
+  const end = active && window.key === key ? active.end : null;
+  const result = await loadResetPage(upstreamId, window, at, end, signal);
   return result.error ? result : { data: { windows, selection: { window, page: result.data } } };
 };
 
-const dateTime = (ms: number) => {
+const dateTime = (ms: number, now: number) => {
   const date = new Date(ms);
-  return <span className="inline-block">{numericDate(date, true)} {numericTime(date)}</span>;
+  return `${numericDate(date, date.getFullYear() !== new Date(now).getFullYear())} ${numericTime(date)}`;
 };
 
-export function ResetCyclePicker({ upstreamId, loadedAt, draft, finish }: {
+export function ResetCyclePicker({ upstreamId, loadedAt, draft, active, finish }: {
   upstreamId: string;
   loadedAt: number;
   draft: Draft;
+  active: DashboardResetRange | null;
   finish: (next?: DashboardResetRange) => void;
 }) {
   const { t } = useTranslation();
@@ -51,67 +52,66 @@ export function ResetCyclePicker({ upstreamId, loadedAt, draft, finish }: {
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
-  if (!draft.data || !selection) return <div className={PANEL_STACK_CLASS}>
-    <Text role={draft.error ? 'alert' : 'status'}>{draft.error?.message ?? t('monitoring.controls.cycle.empty')}</Text>
-    <Button autoFocus onClick={() => finish()}>{t('ui.cancel')}</Button>
-  </div>;
+  const empty = <Text role="status">{t('monitoring.controls.cycle.empty')}</Text>;
+  if (!draft.data || !selection || (draft.data.windows.length === 1 && !selection.page.starts.length)) {
+    return <div className="grid gap-3 p-[var(--floway-panel-inset)]">
+      {draft.error ? <OutcomeMessageBar>{draft.error.message}</OutcomeMessageBar> : empty}
+      <Button autoFocus className="justify-self-end" onClick={() => finish()}>{t('ui.dismiss')}</Button>
+    </div>;
+  }
 
   const { windows } = draft.data;
   const { window, page } = selection;
-  const { starts, index, older, newer } = page;
-  const start = starts[index];
-  const end = starts[index - 1] ?? null;
-  const load = async (next: ResetWindow, cursor?: number) => {
+  const load = async (next: ResetWindow, end: number | null) => {
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
-    const result = await loadResetPage(upstreamId, next, loadedAt, cursor, controller.signal);
+    const result = await loadResetPage(upstreamId, next, loadedAt, end, controller.signal);
     if (controller.signal.aborted) return;
     setBusy(false);
     setError(result.error?.message);
     if (result.data) setSelection({ window: next, page: result.data });
   };
-  const move = (next: number) => {
-    if ((older && next === starts.length - 1) || (newer && next === 0)) {
-      void load(window, starts[next]);
-    } else {
-      setError(undefined);
-      setSelection({ window, page: { ...page, index: next } });
-    }
-  };
   const kind = window.rule.kind;
   const keys = new Set(upstreamWebRegistry.find(kind)?.metricLabelKeys ?? []);
   const names = windows.map(item => localizeDisplay(kind, item.display, t, keys).name);
-  const label = (i: number) => names.indexOf(names[i]!) === names.lastIndexOf(names[i]!) ? names[i]! : windows[i]!.key;
-  return <div className={PANEL_STACK_CLASS} aria-busy={busy}>
-    <Field label={t('monitoring.controls.cycle.window')}>
-      <Dropdown button={{ autoFocus: true }} selectedOptions={[window.key]} value={label(windows.indexOf(window))}
-        onOptionSelect={(_, data) => {
-          const next = windows.find(item => item.key === data.optionValue);
-          if (next && next !== window) void load(next);
-        }}>
-        {windows.map((item, i) => <Option key={item.key} value={item.key}>{label(i)}</Option>)}
-      </Dropdown>
-    </Field>
-    {error && <Text role="alert">{error}</Text>}
-    {start === undefined ? <Text role="status">{t('monitoring.controls.cycle.empty')}</Text>
-      : <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
-          <TooltipIconButton disabledFocusable={busy || index === starts.length - 1} icon={<ChevronLeftRegular />}
-            label={t('monitoring.controls.cycle.older')} onClick={() => move(index + 1)} />
-          <div className={TIGHT_STACK_CLASS} role="status">
-            <Text align="center" weight="semibold">{newer ? t('monitoring.controls.cycle.history') : index === 0 ? t('monitoring.controls.cycle.current')
-              : index === 1 ? t('monitoring.controls.cycle.previous') : t('monitoring.controls.cycle.ago', { count: index })}</Text>
-            <Text align="center" size={200}>{dateTime(start)} – {dateTime(end ?? loadedAt)}</Text>
-          </div>
-          <TooltipIconButton disabledFocusable={busy || index === 0} icon={<ChevronRightRegular />}
-            label={t('monitoring.controls.cycle.newer')} onClick={() => move(index - 1)} />
-        </div>}
-    <div className="flex justify-end gap-2">
-      <Button onClick={() => finish()}>{t('ui.cancel')}</Button>
-      <Button appearance="primary" disabled={busy || start === undefined} onClick={() => {
-        if (start !== undefined) finish({ kind: 'reset-cycle', upstreamId, metric: window.identity, rule: window.rule, start, end });
-      }}>{t('monitoring.controls.cycle.apply')}</Button>
+  const label = (i: number) => {
+    const name = names[i]!;
+    if (names.indexOf(name) === names.lastIndexOf(name)) return name;
+    const identity = windows[i]!.identity;
+    return [name, identity.name, ...Object.values(identity.labels)].join(' / ');
+  };
+  const selected = active && upstreamMetricIdentityKey(active.metric) === window.key ? [String(active.start)] : [];
+  return <>
+    <div className="grid gap-2 p-[var(--floway-panel-inset)]">
+      {windows.length === 1 ? <Text weight="semibold">{label(0)}</Text> : <Field label={t('monitoring.controls.cycle.window')}>
+        <Dropdown button={{ autoFocus: true }} selectedOptions={[window.key]} value={label(windows.indexOf(window))}
+          onOptionSelect={(_, data) => {
+            const next = windows.find(item => item.key === data.optionValue);
+            if (next && next !== window) void load(next, null);
+          }}>
+          {windows.map((item, i) => <Option key={item.key} value={item.key}>{label(i)}</Option>)}
+        </Dropdown>
+      </Field>}
+      {error && <OutcomeMessageBar>{error}</OutcomeMessageBar>}
+      {!page.starts.length && empty}
     </div>
-  </div>;
+    <ScrollArea key={`${window.key}:${page.end}`} axes="vertical" noTabIndex>
+      <MenuList aria-label={t('monitoring.controls.cycle.choose')} aria-busy={busy} checkedValues={{ cycle: selected }}>
+        {page.end !== null && <MenuItem disabled={busy} onClick={() => void load(window, null)}>{t('monitoring.controls.cycle.latest')}</MenuItem>}
+        {page.starts.map((start, index) => {
+          const end = page.starts[index - 1] ?? page.end;
+          const span = `${dateTime(start, loadedAt)} – ${dateTime(end ?? loadedAt, loadedAt)}`;
+          const title = end === null ? t('monitoring.controls.cycle.current')
+            : index === 1 && page.end === null ? t('monitoring.controls.cycle.previous') : null;
+          return <MenuItemRadio key={start} name="cycle" value={String(start)} disabled={busy}
+            subText={title ? span : undefined} onClick={() => finish({
+              kind: 'reset-cycle', upstreamId, metric: window.identity, rule: window.rule, start, end,
+            })}>{title ?? span}</MenuItemRadio>;
+        })}
+        {page.older && <MenuItem disabled={busy} onClick={() => void load(window, page.starts.at(-1)!)}>{t('monitoring.controls.cycle.older')}</MenuItem>}
+      </MenuList>
+    </ScrollArea>
+  </>;
 }
