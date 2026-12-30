@@ -54,6 +54,7 @@ export type {
   Group,
   ModelAliasesRepo,
   ModelAliasRecord,
+  Passkey,
   PerformanceSliceQuery,
   ProxyDialBackoffPolicy,
   ProxyRecord,

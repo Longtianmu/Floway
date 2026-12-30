@@ -111,6 +111,7 @@ export class DumpAccumulator {
   private inputTokens: number | null = null;
   private outputTokens: number | null = null;
   private ttftMs: number | null = null;
+  private clientDisconnected = false;
   private errorMeta: DumpErrorMeta | null = null;
   private attemptUpstreamErrorId: string | null = null;
   private capturedRequestBody: Promise<DumpRequestBody>;
@@ -182,16 +183,6 @@ export class DumpAccumulator {
     };
   }
 
-  // Captures a buffered inbound request (such as multipart), awaiting spill
-  // completion before the caller parses it while isolating dump-sink failures.
-  async captureRequestBytes(bytes: Uint8Array, contentType: string, streamError: string | null): Promise<void> {
-    this.requestByteLength = bytes.byteLength;
-    this.requestStreamError = streamError;
-    const capture = settleHandled(this.session.captureRequestBytes(bytes, contentType));
-    this.capturedRequestBody = capture;
-    await capture.catch(() => {});
-  }
-
   // Retires and deletes any staged files belonging to this request when it
   // terminates without calling `writeCaptured` (e.g. client abort before
   // response headers).
@@ -227,6 +218,10 @@ export class DumpAccumulator {
     if (ms !== null && this.ttftMs === null) {
       this.ttftMs = ms;
     }
+  }
+
+  markClientDisconnected(): void {
+    this.clientDisconnected = true;
   }
 
   beginFailoverAttempt(): void {
@@ -349,6 +344,7 @@ export class DumpAccumulator {
           ?? (this.requestStreamError !== null ? { kind: 'failed', reason: this.requestStreamError } : null)
           ?? (response.streamError !== null ? { kind: 'failed', reason: response.streamError } : null),
         targetApi: this.upstreamTargetApi,
+        ...(this.clientDisconnected ? { clientDisconnected: true } : {}),
       };
 
       const upstream = this.buildTranslatedUpstreamView();

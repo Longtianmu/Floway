@@ -24,7 +24,7 @@ import type {
 import { notifyDisabledBestEffort } from '@floway-dev/gateway-dump';
 import type { PluginManager } from '@floway-dev/gateway-plugins';
 import { groupNameKey, getRepo } from '@floway-dev/gateway-repo';
-import type { ApiKey, ClientSettingsRecord, ExternalIdentity, Group, QuotaRecord, SingleSignOnSettings, SiteSettings, StoredUpstreamRecord, UsageSettlement, User, UserPreferencesRepo } from '@floway-dev/gateway-repo';
+import type { ApiKey, ClientSettingsRecord, ExternalIdentity, Group, Passkey, QuotaRecord, SingleSignOnSettings, SiteSettings, StoredUpstreamRecord, UsageSettlement, User, UserPreferencesRepo } from '@floway-dev/gateway-repo';
 import {
   backgroundSchedulerFromContext,
   gatewayRuntimeBindingsFromContext,
@@ -47,6 +47,7 @@ interface ExportPayload<SerializedUpstream> {
   data: {
     users: User[];
     externalIdentities: ExternalIdentity[];
+    passkeys: Passkey[];
     userPreferences: Awaited<ReturnType<UserPreferencesRepo['listAll']>>;
     userQuotas: QuotaRecord[];
     groups: Array<Group & { memberIds: number[] }>;
@@ -135,6 +136,20 @@ const validateExternalIdentityMerge = (
   return null;
 };
 
+const validatePasskeyMerge = (
+  passkeys: readonly Passkey[],
+  existingPasskeys: readonly Passkey[],
+): string | null => {
+  const existingById = new Map(existingPasskeys.map(passkey => [passkey.id, passkey]));
+  for (const imported of passkeys) {
+    const existing = existingById.get(imported.id);
+    if (existing !== undefined && existing.userId !== imported.userId) {
+      return `passkey ${imported.id} already belongs to user ${existing.userId} in this deployment`;
+    }
+  }
+  return null;
+};
+
 // Every fallback must resolve in the post-import catalog. Merge mode may refer
 // to an existing local proxy; replace mode may only refer to imported proxies
 // and the built-in direct transports because it clears the proxy repository.
@@ -181,9 +196,10 @@ export const createDataTransferRoutes = <Registrations extends readonly AnyUpstr
     const includePerformance = c.req.valid('query').include_performance === '1';
     const memberships = await repo.groups.listMemberships();
 
-    const [users, externalIdentities, userPreferences, userQuotas, groups, accessRecords, apiKeys, usage, usageSettlements, webSearchUsage, upstreamMetrics, performance, rawWebSearchConfig, upstreams, proxies, siteSettings, singleSignOn, clientSettings] = await Promise.all([
+    const [users, externalIdentities, passkeys, userPreferences, userQuotas, groups, accessRecords, apiKeys, usage, usageSettlements, webSearchUsage, upstreamMetrics, performance, rawWebSearchConfig, upstreams, proxies, siteSettings, singleSignOn, clientSettings] = await Promise.all([
       repo.users.listIncludingDeleted(),
       repo.externalIdentities.listAll(),
+      repo.passkeys.listAll(),
       repo.userPreferences.listAll(),
       repo.userQuotas.list(),
       repo.groups.listIncludingDeleted(),
@@ -237,6 +253,7 @@ export const createDataTransferRoutes = <Registrations extends readonly AnyUpstr
       data: {
         users,
         externalIdentities,
+        passkeys,
         userPreferences,
         userQuotas: userQuotas.filter(quota => activeUserIds.has(quota.userId)).map(({ revision: _revision, ...quota }) => quota),
         groups: groups.map(group => ({ ...group, memberIds: memberships.get(group.id) ?? [] })),
@@ -265,7 +282,7 @@ export const createDataTransferRoutes = <Registrations extends readonly AnyUpstr
     const withUpstreamKind = withKindForContext(c);
     const parsed = await parseImportData(rawData, registry, withUpstreamKind);
     if (parsed.type === 'invalid') return c.json({ error: parsed.error }, 400);
-    const { users, externalIdentities, userPreferences, userQuotas, groups, accessRecords, apiKeys, upstreams, proxies, usage, usageSettlements, searchUsage, upstreamMetrics, performance, performanceIncluded, searchConfig, siteSettings, singleSignOn, clientSettings } = parsed.data;
+    const { users, externalIdentities, passkeys, userPreferences, userQuotas, groups, accessRecords, apiKeys, upstreams, proxies, usage, usageSettlements, searchUsage, upstreamMetrics, performance, performanceIncluded, searchConfig, siteSettings, singleSignOn, clientSettings } = parsed.data;
 
     const repo = getRepo();
     // Merge mode needs each key's prior dump policy to identify transitions that
@@ -274,9 +291,15 @@ export const createDataTransferRoutes = <Registrations extends readonly AnyUpstr
     const apiKeyIdentityError = validateApiKeyIdentities(apiKeys, mode === 'merge' ? preImportKeys : [], mode);
     if (apiKeyIdentityError) return c.json({ error: `invalid apiKeys: ${apiKeyIdentityError}` }, 400);
     if (mode === 'merge') {
-      const [existingUsers, existingIdentities] = await Promise.all([repo.users.listIncludingDeleted(), repo.externalIdentities.listAll()]);
+      const [existingUsers, existingIdentities, existingPasskeys] = await Promise.all([
+        repo.users.listIncludingDeleted(),
+        repo.externalIdentities.listAll(),
+        repo.passkeys.listAll(),
+      ]);
       const identityError = validateExternalIdentityMerge(users, externalIdentities, existingUsers, existingIdentities);
       if (identityError) return c.json({ error: `invalid externalIdentities: ${identityError}` }, 400);
+      const passkeyError = validatePasskeyMerge(passkeys, existingPasskeys);
+      if (passkeyError) return c.json({ error: `invalid passkeys: ${passkeyError}` }, 400);
     }
     const importedUserIds = new Set(users.map(user => user.id));
     const retainedUsers = mode === 'merge' ? (await repo.users.list()).filter(user => !importedUserIds.has(user.id)) : [];
@@ -349,7 +372,7 @@ export const createDataTransferRoutes = <Registrations extends readonly AnyUpstr
     }
 
     // Users precede their API keys, and proxies precede upstream fallback refs.
-    await repo.restoreUsers({ mode, users, externalIdentities });
+    await repo.restoreUsers({ mode, users, externalIdentities, passkeys });
     for (const quota of userQuotas) {
       const previous = quotaByScope.get(JSON.stringify([quota.userId, quota.upstreamId]));
       const saved = previous === undefined
@@ -415,6 +438,7 @@ export const createDataTransferRoutes = <Registrations extends readonly AnyUpstr
       imported: {
         users: users.length,
         externalIdentities: externalIdentities.length,
+        passkeys: passkeys.length,
         userPreferences: userPreferences.length,
         groups: groups.length,
         accessRecords: accessRecords.length,

@@ -114,7 +114,7 @@ After publication, require the selected application version at 100% in `pnpm wra
 node .agents/skills/deploy-to-cloudflare/scripts/check-worker.mjs ready <PRODUCTION_ORIGIN>
 ```
 
-Report the version, readiness result, and any recommended operations collected from `CHANGELOG.md`. Use read-only checks for existing business data relevant to the update.
+Report the version, readiness result, and any recommended operations collected from `CHANGELOG.md`. After a first deployment, tell the operator to leave the email or username blank and use `ADMIN_KEY` as the password to sign in as the default administrator. Use read-only checks for existing business data relevant to the update.
 
 ## Shape human-requested deployment notes
 

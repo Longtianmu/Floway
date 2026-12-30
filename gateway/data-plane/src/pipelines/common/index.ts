@@ -29,11 +29,7 @@ export {
   editFileExt,
   editSupportedMime,
   IMAGE_HEADER_SNIFF_BYTES,
-  readBinaryBlobBytes,
-  readLazyImageHeaderPrefix,
-  singleBinaryBlob,
   sniffImageMimeFromPrefix,
-  unspillLazyImageBytes,
   type EditMime,
 } from './lib/image-bytes.ts';
 export {
@@ -68,6 +64,7 @@ export {
   responsesContentHasherFor,
   type BeginWebSocketJsonTurnResult,
   type DataPlaneWithUpstreamKind,
+  type ExecuteWebSocketTurn,
   type ReauthenticateResult,
 } from './services.ts';
 export {
@@ -123,6 +120,7 @@ export {
   createEncodeProtocolResponseStage,
 } from './stages/encode-protocol-response.ts';
 export { createRecordMeteringStage } from './stages/record-metering.ts';
+export { createRetainOnClientDisconnectStage } from './stages/retain-on-client-disconnect.ts';
 export { createResolveCandidatesStage } from './stages/resolve-candidates.ts';
 export { createRunFailoverStage, runFailoverStage } from './stages/run-failover.ts';
 export {
