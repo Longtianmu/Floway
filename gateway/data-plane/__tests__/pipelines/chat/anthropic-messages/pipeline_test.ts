@@ -648,6 +648,30 @@ describe('chat/anthropic-messages pipeline', () => {
     expect(await env.repo.webSearchUsage.listAll()).toMatchObject([{ backend: 'openai-alpha', requests: 2 }]);
   });
 
+  it('keeps Messages usable when the API key cannot access the hosted search model', async () => {
+    const { env, model } = await searchEnv();
+    await seedUpstream(env.repo, makeUpstreamRecord({ id: 'private', kind: 'chatgpt' }), [
+      makeTestUpstreamModel({ id: 'gpt-search', endpoints: { openaiResponses: {} } }),
+    ]);
+    await env.repo.webSearchConfig.save({
+      ...DEFAULT_WEB_SEARCH_CONFIG,
+      passthroughOpenAiSearch: { enabled: true, upstreamId: 'private', model: 'gpt-search', useForOtherProtocols: true },
+    });
+    const services = { ...env.services, auth: { ...env.services.auth, upstreamIds: ['up_anth_1'] } };
+    const response = await withSearchCalls(['guide'], () =>
+      runHttpEntry(getCompiledHttpRoute('anthropicMessages'), services, {
+        body: jsonBody({
+          model, max_tokens: 64, tools: [{ type: 'web_search_20250305', name: 'web_search' }],
+          messages: [{ role: 'user', content: 'Search' }],
+        }),
+      }));
+    expect(response.status, response.bodyText).toBe(200);
+    const body = JSON.parse(response.bodyText);
+    expect(body.content[2].content).toMatchObject({ type: 'web_search_tool_result_error', error_code: 'unavailable' });
+    expect(body.usage.server_tool_use?.web_search_requests ?? 0).toBe(0);
+    expect(await env.repo.webSearchUsage.listAll()).toEqual([]);
+  });
+
   it('counts skipped searches toward max_uses without reporting backend usage', async () => {
     const { env, model } = await searchEnv();
     const execute = vi.fn(async () => ({ outcomes: [{ operationId: 0, status: 'skipped' as const }] }));

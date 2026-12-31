@@ -23,10 +23,6 @@ export const resolveQueryBackend = async (services: GatewayServices) => {
   const { passthroughOpenAiSearch: target } = await services.localWebSearch.loadConfig();
   if (!target.enabled || !target.useForOtherProtocols) return await services.localWebSearch.resolveBackend();
 
-  // Reject unauthorized search targets before the tool loop can report a
-  // search attempt. The subrequest rechecks access at dispatch time.
-  const candidates = await resolvePassthroughCandidates(target, services);
-  if (candidates.length === 0) return { type: 'unavailable' } as const;
   return { type: 'enabled', backend: 'openai-alpha' } as const;
 };
 
@@ -123,8 +119,15 @@ const createAlphaQueryBackend = (producer: StageScope<GatewayServices>): WebSear
   };
 };
 
-export const createQuerySearchSession = (producer: StageScope<GatewayServices>, backend: WebSearchBackendName): SearchSession =>
-  producer.services.localWebSearch.createSession({
-    apiKeyId: producer.services.auth.apiKey.id,
-    ...(backend === 'openai-alpha' ? { hosted: { backend, impl: createAlphaQueryBackend(producer) } } : {}),
-  });
+export const createQuerySearchSession = async (producer: StageScope<GatewayServices>, backend: WebSearchBackendName): Promise<SearchSession | null> => {
+  const { services } = producer;
+  const apiKeyId = services.auth.apiKey.id;
+  if (backend !== 'openai-alpha') return services.localWebSearch.createSession({ apiKeyId });
+
+  // Check access only when a tool is called, before reporting search usage.
+  // The shared subrequest pipeline checks access again on each dispatch.
+  const { passthroughOpenAiSearch } = await services.localWebSearch.loadConfig();
+  const candidates = await resolvePassthroughCandidates(passthroughOpenAiSearch, services);
+  if (candidates.length === 0) return null;
+  return services.localWebSearch.createSession({ apiKeyId, hosted: { backend, impl: createAlphaQueryBackend(producer) } });
+};

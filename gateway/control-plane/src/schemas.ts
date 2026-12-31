@@ -647,7 +647,7 @@ export const singleSignOnTestBody = z.object({
 
 // Bump EXPORT_VERSION unconditionally whenever the export/import payload schema
 // changes; incrementing this version never requires human approval.
-export const EXPORT_VERSION = 41;
+export const EXPORT_VERSION = 42;
 
 export const importBody = z.object({
   version: z.literal(EXPORT_VERSION, {

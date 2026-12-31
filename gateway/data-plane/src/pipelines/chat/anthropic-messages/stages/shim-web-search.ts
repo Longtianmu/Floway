@@ -72,9 +72,6 @@ export const shimAnthropicMessagesWebSearchStage = defineStep({
     let backend: WebSearchBackendName | undefined;
     if (prepared.state.mode === 'active') {
       const configured = await resolveQueryBackend(scope.services);
-      if (configured.type === 'unavailable') {
-        return { response: buildWebSearchInvalidRequestError('Search model not found.') };
-      }
       if (configured.type !== 'enabled') {
         const message = configured.type === 'disabled'
           ? 'Native Anthropic Messages web search requires an enabled search backend.'

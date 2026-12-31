@@ -410,7 +410,7 @@ const createSearchDispatcher = (options: {
     readonly groundingChunks: readonly GeminiGenerateContentGroundingChunk[];
   }>;
 }): HostedToolDispatchSpec['dispatcher'] => {
-  let session: SearchSession | undefined;
+  let session: Promise<SearchSession | null> | undefined;
   return ({ call, loopState, producer }) => {
     const { signal } = producer;
     const turnIndex = loopState.iterationCount;
@@ -450,12 +450,12 @@ const createSearchDispatcher = (options: {
     const run = settleHostedToolExecution(
       async () => {
         const configured = await resolveQueryBackend(producer.services);
-        if (configured.type === 'enabled') {
-          session ??= createQuerySearchSession(producer, configured.backend);
+        const active = configured.type === 'enabled' ? await (session ??= createQuerySearchSession(producer, configured.backend)) : null;
+        if (active) {
           const outcome = await options.executeEnabled({
             queries,
             turnIndex,
-            session,
+            session: active,
             producer,
           });
           return buildHostedToolExecutionResult({
@@ -470,9 +470,9 @@ const createSearchDispatcher = (options: {
 
         const message = configured.type === 'disabled'
           ? 'Web search is not enabled in Floway search settings.'
-          : configured.type === 'unavailable'
-            ? 'Search model not found.'
-            : `Configured web search backend '${configured.backend}' is missing its API credential.`;
+          : configured.type === 'missing-credential'
+            ? `Configured web search backend '${configured.backend}' is missing its API credential.`
+            : 'Search model not found.';
         const errorPayload = { error: message };
         return buildHostedToolExecutionResult({
           toolType: options.toolType,

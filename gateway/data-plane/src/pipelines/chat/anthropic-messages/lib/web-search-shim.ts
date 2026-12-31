@@ -615,7 +615,7 @@ const runWebSearchStopHandler = async function* (
   block: Extract<ActiveBlock, { kind: 'web-search-tool-use' }>,
   shimState: ShimStreamingState,
   state: Extract<AnthropicMessagesWebSearchShimState, { mode: 'active' }>,
-  session: SearchSession,
+  session: SearchSession | null,
   signal: AbortSignal,
 ): AsyncGenerator<Result<AnthropicMessagesStreamEventEx, OperationStreamError>> {
   // The SDK preserves start.input until an input_json_delta replaces it.
@@ -648,6 +648,8 @@ const runWebSearchStopHandler = async function* (
     resultContent = webSearchErrorContent('invalid_tool_input');
   } else if (query.length > MAX_QUERY_LENGTH) {
     resultContent = webSearchErrorContent('query_too_long');
+  } else if (session === null) {
+    resultContent = webSearchErrorContent('unavailable');
   } else {
     let result;
     try {
@@ -698,7 +700,7 @@ export const rewriteAnthropicMessagesWebSearchStreamToNative = (
 
   return createStream(scope, producer => (async function* (): AsyncGenerator<Result<AnthropicMessagesStreamEventEx, OperationStreamError>> {
     const reader = producer.open(source);
-    const session = backend === undefined ? undefined : createQuerySearchSession(producer, backend);
+    let session: SearchSession | null | undefined;
     const shimState: ShimStreamingState = {
       downstreamIndexOffset: 0,
       executedSearchCount: 0,
@@ -808,10 +810,12 @@ export const rewriteAnthropicMessagesWebSearchStreamToNative = (
           return;
         }
         if (activeBlock.kind === 'web-search-tool-use') {
-          if (state.mode !== 'active') {
+          if (state.mode !== 'active' || backend === undefined) {
             throw new Error('web-search shim entered intercept path without active state.');
           }
-          yield* runWebSearchStopHandler(activeBlock, shimState, state, session!, producer.signal);
+          if (session === undefined) session = await createQuerySearchSession(producer, backend);
+          if (producer.signal.aborted) return;
+          yield* runWebSearchStopHandler(activeBlock, shimState, state, session, producer.signal);
           if (producer.signal.aborted) return;
           activeBlocks.delete(eventIndex);
           activeWebSearchIndex = undefined;
