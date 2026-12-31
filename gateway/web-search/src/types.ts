@@ -1,7 +1,7 @@
 import type { SearchBackendErrorCode, SearchError } from './ir/error.ts';
 import type { SearchFilters } from './ir/request.ts';
 import type { SearchHit, SearchImage } from './ir/result.ts';
-import type { WebSearchApiBackendName, WebSearchBackendName, WebSearchConfig } from '@floway-dev/gateway-contracts';
+import type { WebSearchApiBackendName, WebSearchConfig } from '@floway-dev/gateway-contracts';
 
 export type { WebSearchApiBackendName, WebSearchConfig, WebSearchBackendName } from '@floway-dev/gateway-contracts';
 
@@ -77,11 +77,6 @@ export interface WebSearchQueryBackend {
   searchImages(request: WebSearchBackendRequest): Promise<WebSearchImageBackendResult>;
 }
 
-export interface HostedSearchTarget {
-  readonly backend: Exclude<WebSearchBackendName, WebSearchApiBackendName>;
-  readonly impl: WebSearchQueryBackend;
-}
-
 export interface WebSearchBackend extends WebSearchQueryBackend {
   readonly reportsFinalUrl?: boolean;
   fetchPage(request: WebSearchFetchPageRequest): Promise<WebSearchFetchPageResult>;
@@ -96,6 +91,11 @@ export type ConfiguredWebSearchBackend =
     backend: WebSearchApiBackendName;
     impl: WebSearchBackend;
   };
+
+export type ConfiguredQueryBackend =
+  | ConfiguredWebSearchBackend
+  | { type: 'enabled'; backend: 'openai-alpha'; impl: WebSearchQueryBackend }
+  | { type: 'unavailable' };
 
 export type WebSearchConfigConnectionTestResult =
   | {

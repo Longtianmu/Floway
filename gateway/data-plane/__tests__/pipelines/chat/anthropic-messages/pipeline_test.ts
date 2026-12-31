@@ -615,11 +615,12 @@ describe('chat/anthropic-messages pipeline', () => {
     expect(await env.repo.webSearchUsage.listAll()).toMatchObject([{ backend: 'tavily', action: 'search', requests: 1 }]);
   });
 
-  it('routes opted-in Messages queries through Alpha without forwarding conversation or inventing citations', async () => {
+  it('routes local Messages queries through Alpha without forwarding conversation or inventing citations', async () => {
     const { env, model } = await searchEnv();
     await env.repo.webSearchConfig.save({
       ...DEFAULT_WEB_SEARCH_CONFIG,
-      passthroughOpenAiSearch: { enabled: true, upstreamId: 'up_anth_1', model, useForOtherProtocols: true },
+      backend: 'openai-alpha',
+      openaiAlpha: { upstreamId: 'up_anth_1', model, pageBackend: 'disabled' },
     });
     const payloads: unknown[] = [];
     const url = 'https://example.com/docs';
@@ -655,7 +656,8 @@ describe('chat/anthropic-messages pipeline', () => {
     ]);
     await env.repo.webSearchConfig.save({
       ...DEFAULT_WEB_SEARCH_CONFIG,
-      passthroughOpenAiSearch: { enabled: true, upstreamId: 'private', model: 'gpt-search', useForOtherProtocols: true },
+      backend: 'openai-alpha',
+      openaiAlpha: { upstreamId: 'private', model: 'gpt-search', pageBackend: 'disabled' },
     });
     const services = { ...env.services, auth: { ...env.services.auth, upstreamIds: ['up_anth_1'] } };
     const response = await withSearchCalls(['guide'], () =>

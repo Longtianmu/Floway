@@ -1,7 +1,7 @@
 import type { GatewayServices } from '../../common/index.ts';
 import { getCompiledSubRequest } from '../../compiled.ts';
-import { resolvePassthroughCandidates } from './stages/prepare-passthrough.ts';
-import type { WebSearchBackendName } from '@floway-dev/gateway-contracts';
+import { resolveAlphaSearchCandidates } from './stages/prepare-passthrough.ts';
+import type { GatewayModelCandidate } from '@floway-dev/gateway-catalog';
 import {
   extractUrlHostname,
   isWebUrl,
@@ -19,19 +19,15 @@ const unavailable = (message: string) => ({ type: 'error', error: { code: 'unava
 // https://developers.openai.com/api/docs/guides/tools-web-search#domain-filtering
 const MAX_DOMAIN_HINTS = 100;
 
-export const resolveQueryBackend = async (services: GatewayServices) => {
-  const { passthroughOpenAiSearch: target } = await services.localWebSearch.loadConfig();
-  if (!target.enabled || !target.useForOtherProtocols) return await services.localWebSearch.resolveBackend();
-
-  return { type: 'enabled', backend: 'openai-alpha' } as const;
-};
-
 // Alpha's output belongs to the model. Only structured results with real
 // source URLs can become citations in another protocol. Missing and empty
 // results have distinct meanings.
 // https://github.com/openai/codex/pull/32898
 // https://developers.openai.com/api/docs/guides/tools-web-search#image-search-results
-const createAlphaQueryBackend = (producer: StageScope<GatewayServices>): WebSearchQueryBackend => {
+const createAlphaQueryBackend = (
+  producer: StageScope<GatewayServices>,
+  candidates: readonly GatewayModelCandidate[],
+): WebSearchQueryBackend => {
   const id = crypto.randomUUID();
   const { services, signal } = producer;
   const query = async (request: WebSearchBackendRequest, command: 'search_query' | 'image_query') => {
@@ -56,8 +52,8 @@ const createAlphaQueryBackend = (producer: StageScope<GatewayServices>): WebSear
     // One query per subrequest keeps attribution unambiguous and never sends
     // the caller's conversation or model to the search upstream.
     const call = producer.run(
-      getCompiledSubRequest('alphaSearch', { dynamicUpstreamDispatch: services.withUpstreamKind !== undefined }),
-      { 'inbound.http.headers': [], payload: { id, commands: { [command]: [entry] }, settings } },
+      getCompiledSubRequest('hostedAlphaSearch', { dynamicUpstreamDispatch: services.withUpstreamKind !== undefined }),
+      { candidates, 'inbound.http.headers': [], payload: { id, commands: { [command]: [entry] }, settings } },
       services.subRequestServices(),
     );
     try {
@@ -119,15 +115,11 @@ const createAlphaQueryBackend = (producer: StageScope<GatewayServices>): WebSear
   };
 };
 
-export const createQuerySearchSession = async (producer: StageScope<GatewayServices>, backend: WebSearchBackendName): Promise<SearchSession | null> => {
-  const { services } = producer;
-  const apiKeyId = services.auth.apiKey.id;
-  if (backend !== 'openai-alpha') return services.localWebSearch.createSession({ apiKeyId });
-
-  // Check access only when a tool is called, before reporting search usage.
-  // The shared subrequest pipeline checks access again on each dispatch.
-  const { passthroughOpenAiSearch } = await services.localWebSearch.loadConfig();
-  const candidates = await resolvePassthroughCandidates(passthroughOpenAiSearch, services);
-  if (candidates.length === 0) return null;
-  return services.localWebSearch.createSession({ apiKeyId, hosted: { backend, impl: createAlphaQueryBackend(producer) } });
-};
+export const createLocalSearchSession = (scope: StageScope<GatewayServices>): SearchSession =>
+  scope.services.localWebSearch.createSession({
+    apiKeyId: scope.services.auth.apiKey.id,
+    resolveHosted: async target => {
+      const candidates = await resolveAlphaSearchCandidates(target, scope.services);
+      return candidates.length === 0 ? null : createAlphaQueryBackend(scope, candidates);
+    },
+  });

@@ -1,7 +1,6 @@
 import { protocolError, type GatewayServices } from '../../../common/index.ts';
-import { createQuerySearchSession } from '../../../search/alpha-search/hosted.ts';
+import { createLocalSearchSession } from '../../../search/alpha-search/hosted.ts';
 import { decodeBase64UrlJson, encodeBase64UrlJson } from '../../common/lib/base64url-json.ts';
-import type { WebSearchBackendName } from '@floway-dev/gateway-contracts';
 import { normalizeDomainEntry, type SearchFilters, type SearchHit, type SearchSession } from '@floway-dev/gateway-web-search';
 import {
   isJsonObject,
@@ -615,7 +614,7 @@ const runWebSearchStopHandler = async function* (
   block: Extract<ActiveBlock, { kind: 'web-search-tool-use' }>,
   shimState: ShimStreamingState,
   state: Extract<AnthropicMessagesWebSearchShimState, { mode: 'active' }>,
-  session: SearchSession | null,
+  session: SearchSession,
   signal: AbortSignal,
 ): AsyncGenerator<Result<AnthropicMessagesStreamEventEx, OperationStreamError>> {
   // The SDK preserves start.input until an input_json_delta replaces it.
@@ -648,8 +647,6 @@ const runWebSearchStopHandler = async function* (
     resultContent = webSearchErrorContent('invalid_tool_input');
   } else if (query.length > MAX_QUERY_LENGTH) {
     resultContent = webSearchErrorContent('query_too_long');
-  } else if (session === null) {
-    resultContent = webSearchErrorContent('unavailable');
   } else {
     let result;
     try {
@@ -666,7 +663,7 @@ const runWebSearchStopHandler = async function* (
     if (outcome.status === 'skipped') {
       resultContent = [];
     } else {
-      shimState.executedSearchCount += 1;
+      if (outcome.status !== 'failed' || outcome.scope !== 'configuration') shimState.executedSearchCount += 1;
       resultContent = outcome.status === 'failed'
         ? webSearchErrorContent(outcome.error.code)
         : outcome.value.hits.map(buildNativeWebSearchResultBlock);
@@ -692,15 +689,10 @@ export const rewriteAnthropicMessagesWebSearchStreamToNative = (
   scope: StageScope<GatewayServices>,
   source: Stream<AnthropicMessagesStreamEventEx, OperationStreamError>,
   state: Exclude<AnthropicMessagesWebSearchShimState, { mode: 'inactive' }>,
-  backend?: WebSearchBackendName,
 ): Stream<AnthropicMessagesStreamEventEx, OperationStreamError> => {
-  if (state.mode === 'active' && backend === undefined) {
-    throw new Error('Active messages web-search rewrite requires a search backend.');
-  }
-
   return createStream(scope, producer => (async function* (): AsyncGenerator<Result<AnthropicMessagesStreamEventEx, OperationStreamError>> {
     const reader = producer.open(source);
-    let session: SearchSession | null | undefined;
+    let session: SearchSession | undefined;
     const shimState: ShimStreamingState = {
       downstreamIndexOffset: 0,
       executedSearchCount: 0,
@@ -810,11 +802,10 @@ export const rewriteAnthropicMessagesWebSearchStreamToNative = (
           return;
         }
         if (activeBlock.kind === 'web-search-tool-use') {
-          if (state.mode !== 'active' || backend === undefined) {
+          if (state.mode !== 'active') {
             throw new Error('web-search shim entered intercept path without active state.');
           }
-          if (session === undefined) session = await createQuerySearchSession(producer, backend);
-          if (producer.signal.aborted) return;
+          session ??= createLocalSearchSession(producer);
           yield* runWebSearchStopHandler(activeBlock, shimState, state, session, producer.signal);
           if (producer.signal.aborted) return;
           activeBlocks.delete(eventIndex);

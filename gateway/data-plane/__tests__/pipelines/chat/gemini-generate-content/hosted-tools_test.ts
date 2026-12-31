@@ -820,7 +820,7 @@ describe('chat/gemini-generate-content hosted-tool shims', () => {
   // https://developers.openai.com/api/docs/guides/tools-web-search#image-search-results
   it('grounds Gemini images through ChatGPT Alpha with the API backend disabled and keeps the conversation private', async () => {
     const { repo, services } = createTestPipelineEnv();
-    const target = { enabled: true, useForOtherProtocols: true, upstreamId: 'up_search', model: 'gpt-search' };
+    const target = { upstreamId: 'up_search', model: 'gpt-search', pageBackend: 'disabled' } as const;
     await seedUpstream(repo, makeUpstreamRecord(), [makeTestUpstreamModel({
       id: 'gemini-shimmed', endpoints: { geminiGenerateContent: {} },
       options: stubUpstreamOptions({ geminiGenerateContentWebSearch: 'shim' }),
@@ -828,7 +828,7 @@ describe('chat/gemini-generate-content hosted-tool shims', () => {
     await seedUpstream(repo, { ...makeUpstreamRecord(), id: target.upstreamId, kind: 'chatgpt' }, [
       makeTestUpstreamModel({ id: target.model, endpoints: { openaiResponses: {} } }),
     ]);
-    await repo.webSearchConfig.save({ ...DEFAULT_WEB_SEARCH_CONFIG, backend: 'disabled', passthroughOpenAiSearch: target });
+    await repo.webSearchConfig.save({ ...DEFAULT_WEB_SEARCH_CONFIG, backend: 'openai-alpha', openaiAlpha: target });
 
     const imageUri = 'https://cdn.example.com/tower.jpg';
     const sourceUri = 'https://paris.example.com/eiffel';

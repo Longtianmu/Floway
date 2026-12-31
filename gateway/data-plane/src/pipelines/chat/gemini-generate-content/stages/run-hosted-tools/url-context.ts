@@ -260,7 +260,7 @@ export const urlContextHostedTool: HostedToolRegistration = ({ payload, model, t
 
           const run = settleHostedToolExecution(
             async () => {
-              const configured = await producer.services.localWebSearch.resolveBackend();
+              const configured = await producer.services.localWebSearch.resolveBackend('page');
               if (configured.type === 'enabled') {
                 session ??= producer.services.localWebSearch.createSession({
                   apiKeyId: producer.services.auth.apiKey.id,

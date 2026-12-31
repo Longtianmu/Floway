@@ -21,6 +21,7 @@ import {
   openAISearchRequestOptions,
 } from '../../../../common/lib/openai-search/settings.ts';
 import { getCompiledSubRequest } from '../../../../compiled.ts';
+import { createLocalSearchSession } from '../../../../search/alpha-search/hosted.ts';
 import type {
   HostedToolDispatcher,
   HostedToolHistoryExpansion,
@@ -818,7 +819,7 @@ const createSearchDispatcher = (
         };
       }
 
-      localSession ??= services.localWebSearch.createSession({ apiKeyId: services.auth.apiKey.id });
+      localSession ??= createLocalSearchSession(producerCtx.producer);
       const result = await localSession.execute({
         operations: parsedCommands.filter(isOpenAISearchOperation),
         ...responsesSearchRequestOptions(tool, commands.response_length),

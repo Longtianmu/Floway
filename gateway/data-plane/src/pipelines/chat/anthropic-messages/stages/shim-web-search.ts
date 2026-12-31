@@ -3,7 +3,6 @@ import {
   protocolError,
   type GatewayServices,
 } from '../../../common/index.ts';
-import { resolveQueryBackend } from '../../../search/alpha-search/hosted.ts';
 import { internalAnthropicMessagesErrorPayload } from '../lib/errors.ts';
 import { anthropicMessagesGenerateTargetPicker } from '../lib/shape.ts';
 import {
@@ -12,7 +11,6 @@ import {
   rewriteAnthropicMessagesWebSearchStreamToNative,
   shouldRunWebSearchShim,
 } from '../lib/web-search-shim.ts';
-import type { WebSearchBackendName } from '@floway-dev/gateway-contracts';
 import type { TextValue } from '@floway-dev/json-shared';
 import {
   defineStep,
@@ -69,9 +67,8 @@ export const shimAnthropicMessagesWebSearchStage = defineStep({
       return await scope.next(req);
     }
 
-    let backend: WebSearchBackendName | undefined;
     if (prepared.state.mode === 'active') {
-      const configured = await resolveQueryBackend(scope.services);
+      const configured = await scope.services.localWebSearch.resolveBackend();
       if (configured.type !== 'enabled') {
         const message = configured.type === 'disabled'
           ? 'Native Anthropic Messages web search requires an enabled search backend.'
@@ -83,7 +80,6 @@ export const shimAnthropicMessagesWebSearchStage = defineStep({
           ),
         };
       }
-      backend = configured.backend;
     }
 
     const res = await scope.next({
@@ -97,7 +93,6 @@ export const shimAnthropicMessagesWebSearchStage = defineStep({
       scope,
       body,
       prepared.state,
-      backend,
     );
     return {
       ...res,

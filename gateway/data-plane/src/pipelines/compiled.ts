@@ -68,6 +68,7 @@ import {
 import {
   alphaSearchRoute,
   alphaSearchSubRequestPipeline,
+  hostedAlphaSearchSubRequestPipeline,
 } from './search/alpha-search/index.ts';
 import {
   DATA_PLANE_PIPELINE_ROUTE_KEYS,
@@ -573,6 +574,7 @@ const createCompiledSlot = <Req, Res, S>(
 
 const SUB_REQUEST_PIPELINES = {
   alphaSearch: alphaSearchSubRequestPipeline,
+  hostedAlphaSearch: hostedAlphaSearchSubRequestPipeline,
   decision: decisionSubRequestPipeline,
   openaiChatCompletions: openaiChatCompletionsSubRequestPipeline,
   openaiImagesEdits: openaiImagesEditsSubRequestPipeline,
@@ -583,6 +585,7 @@ export type SubRequestPipelineKey = keyof typeof SUB_REQUEST_PIPELINES;
 
 const subRequestSlots = {
   alphaSearch: createCompiledSlot('sub-request', 'alphaSearch', SUB_REQUEST_PIPELINES.alphaSearch),
+  hostedAlphaSearch: createCompiledSlot('sub-request', 'hostedAlphaSearch', SUB_REQUEST_PIPELINES.hostedAlphaSearch),
   decision: createCompiledSlot('sub-request', 'decision', SUB_REQUEST_PIPELINES.decision),
   openaiChatCompletions: createCompiledSlot('sub-request', 'openaiChatCompletions', SUB_REQUEST_PIPELINES.openaiChatCompletions),
   openaiImagesEdits: createCompiledSlot('sub-request', 'openaiImagesEdits', SUB_REQUEST_PIPELINES.openaiImagesEdits),

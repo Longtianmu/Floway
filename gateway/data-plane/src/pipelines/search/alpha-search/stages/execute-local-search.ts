@@ -16,6 +16,7 @@ import {
   requireSearchOutcome,
 } from '../../../common/lib/openai-search/render.ts';
 import { openAISearchRequestOptions } from '../../../common/lib/openai-search/settings.ts';
+import { createLocalSearchSession } from '../hosted.ts';
 import type { SearchResultIR } from '@floway-dev/gateway-web-search';
 import {
   defineTerminal,
@@ -87,7 +88,7 @@ export const executeLocalAlphaSearchStage = defineTerminal({
       });
     }
 
-    const session = scope.services.localWebSearch.createSession({ apiKeyId: scope.services.auth.apiKey.id });
+    const session = createLocalSearchSession(scope);
     try {
       const result = await session.execute({
         operations: parsed.commands.filter(isOpenAISearchOperation),

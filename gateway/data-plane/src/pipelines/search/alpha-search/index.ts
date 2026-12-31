@@ -35,6 +35,15 @@ const ALPHA_SEARCH_PASSTHROUGH_RESPONSE = {
   'outbound.dialStartedAt': optional,
 } as const;
 
+const alphaSearchDispatchStages = (anchors: Pick<RoutePluginAnchors, 'perAttempt'>) => [
+  runFailoverStage,
+  ...anchors.perAttempt,
+  createRetainOnClientDisconnectStage('alphaSearch'),
+  createDispatchUpstreamStage('alphaSearch', {
+    unsupportedUpstreamError: openaiUnsupportedUpstreamError('alphaSearch'),
+  }),
+] as const;
+
 const buildAlphaSearchPassthroughBranch = (
   anchors: Pick<RoutePluginAnchors, 'afterRouting' | 'perAttempt'>,
 ) => compose({
@@ -45,13 +54,18 @@ const buildAlphaSearchPassthroughBranch = (
   stages: [
     prepareAlphaSearchPassthroughStage,
     ...anchors.afterRouting,
-    runFailoverStage,
-    ...anchors.perAttempt,
-    createRetainOnClientDisconnectStage('alphaSearch'),
-    createDispatchUpstreamStage('alphaSearch', {
-      unsupportedUpstreamError: openaiUnsupportedUpstreamError('alphaSearch'),
-    }),
+    ...alphaSearchDispatchStages(anchors),
   ],
+});
+
+// Local Search supplies its own authorized candidates and a query-only
+// payload. It must never enter either the HTTP router or passthrough selection.
+export const hostedAlphaSearchSubRequestPipeline = compose({
+  name: 'gateway:alpha-search:hosted',
+  spaces: [gatewaySpace, protocolOpSpaces.alphaSearch],
+  request: { ...GATEWAY_ALPHA_SEARCH_CORE_REQUEST, candidates: required },
+  response: ALPHA_SEARCH_PASSTHROUGH_RESPONSE,
+  stages: alphaSearchDispatchStages(EMPTY_ROUTE_PLUGIN_ANCHORS),
 });
 
 const alphaSearchLocalBranch = compose({

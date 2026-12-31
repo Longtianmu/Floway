@@ -20,23 +20,23 @@ const BACKEND_FACTORIES: { [N in WebSearchApiBackendName]: (config: WebSearchCon
 };
 
 export const resolveConfiguredWebSearchBackend = (config: WebSearchConfig): ConfiguredWebSearchBackend => {
-  if (config.backend === 'disabled') {
-    return { type: 'disabled' };
-  }
+  const backend = config.backend === 'openai-alpha' ? config.openaiAlpha?.pageBackend : config.backend;
+  if (!backend || backend === 'disabled') return { type: 'disabled' };
 
-  const factory = BACKEND_FACTORIES[config.backend](config);
-  if (!factory.apiKey) {
-    return { type: 'missing-credential', backend: config.backend };
-  }
-
-  return {
-    type: 'enabled',
-    backend: config.backend,
-    impl: factory.build(factory.apiKey),
-  };
+  const factory = BACKEND_FACTORIES[backend](config);
+  if (!factory.apiKey) return { type: 'missing-credential', backend };
+  return { type: 'enabled', backend, impl: factory.build(factory.apiKey) };
 };
 
 export const testWebSearchConfigConnection = async (config: WebSearchConfig): Promise<WebSearchConfigConnectionTestResult> => {
+  if (config.backend === 'openai-alpha') {
+    return {
+      ok: false,
+      backend: config.backend,
+      query: FIXED_WEB_SEARCH_CONFIG_TEST_QUERY,
+      error: { code: 'unavailable', message: 'Hosted search requires an authorized data-plane request.' },
+    };
+  }
   const resolved = resolveConfiguredWebSearchBackend(config);
 
   if (resolved.type === 'disabled') {

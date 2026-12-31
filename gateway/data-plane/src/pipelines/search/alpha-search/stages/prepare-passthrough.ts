@@ -4,7 +4,6 @@ import {
   enumerateModelCandidates,
   type GatewayModelCandidate,
 } from '@floway-dev/gateway-catalog';
-import type { WebSearchConfig } from '@floway-dev/gateway-web-search';
 import {
   defineStep,
   filterHeaders,
@@ -15,11 +14,10 @@ import {
 import type { OpenAIAlphaSearchPayload } from '@floway-dev/protocols/openai-alpha-search';
 import type { ProtocolOperationResult } from '@floway-dev/upstream';
 
-export const resolvePassthroughCandidates = async (
-  config: WebSearchConfig['passthroughOpenAiSearch'],
+export const resolveAlphaSearchCandidates = async (
+  config: { readonly upstreamId: string; readonly model: string },
   services: GatewayServices,
 ): Promise<readonly GatewayModelCandidate[]> => {
-  if (!config.enabled) return [];
   const allowedUpstreamIds = services.auth.upstreamIds;
   if (allowedUpstreamIds !== null && !allowedUpstreamIds.includes(config.upstreamId)) {
     return [];
@@ -56,11 +54,8 @@ export const prepareAlphaSearchPassthroughStage = defineStep({
     response: required<ProtocolOperationResult<'alphaSearch'>>(),
   },
   execute: async (req, scope) => {
-    const webSearchConfig = await scope.services.localWebSearch.loadConfig();
-    const candidates = await resolvePassthroughCandidates(
-      webSearchConfig.passthroughOpenAiSearch,
-      scope.services,
-    );
+    const { passthroughOpenAiSearch } = await scope.services.localWebSearch.loadConfig();
+    const candidates = passthroughOpenAiSearch.enabled ? await resolveAlphaSearchCandidates(passthroughOpenAiSearch, scope.services) : [];
     if (candidates.length === 0) {
       scope.services.dump?.error('gateway');
       // The configured passthrough model is private; missing models, disabled

@@ -4,7 +4,7 @@ import {
   type ExternalImageFetcher,
   type GatewayServices,
 } from '../../../../common/index.ts';
-import { createQuerySearchSession, resolveQueryBackend } from '../../../../search/alpha-search/hosted.ts';
+import { createLocalSearchSession } from '../../../../search/alpha-search/hosted.ts';
 import type {
   HostedToolDispatchSpec,
   HostedToolRegistration,
@@ -410,7 +410,7 @@ const createSearchDispatcher = (options: {
     readonly groundingChunks: readonly GeminiGenerateContentGroundingChunk[];
   }>;
 }): HostedToolDispatchSpec['dispatcher'] => {
-  let session: Promise<SearchSession | null> | undefined;
+  let session: SearchSession | undefined;
   return ({ call, loopState, producer }) => {
     const { signal } = producer;
     const turnIndex = loopState.iterationCount;
@@ -449,13 +449,13 @@ const createSearchDispatcher = (options: {
 
     const run = settleHostedToolExecution(
       async () => {
-        const configured = await resolveQueryBackend(producer.services);
-        const active = configured.type === 'enabled' ? await (session ??= createQuerySearchSession(producer, configured.backend)) : null;
-        if (active) {
+        const configured = await producer.services.localWebSearch.resolveBackend();
+        if (configured.type === 'enabled') {
+          session ??= createLocalSearchSession(producer);
           const outcome = await options.executeEnabled({
             queries,
             turnIndex,
-            session: active,
+            session,
             producer,
           });
           return buildHostedToolExecutionResult({
@@ -470,9 +470,7 @@ const createSearchDispatcher = (options: {
 
         const message = configured.type === 'disabled'
           ? 'Web search is not enabled in Floway search settings.'
-          : configured.type === 'missing-credential'
-            ? `Configured web search backend '${configured.backend}' is missing its API credential.`
-            : 'Search model not found.';
+          : `Configured web search backend '${configured.backend}' is missing its API credential.`;
         const errorPayload = { error: message };
         return buildHostedToolExecutionResult({
           toolType: options.toolType,

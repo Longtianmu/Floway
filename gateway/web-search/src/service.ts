@@ -1,21 +1,21 @@
 import { resolveConfiguredWebSearchBackend } from './backend.ts';
 import { loadWebSearchConfig } from './config.ts';
 import { createSearchSession, type SearchSession } from './execution/session.ts';
-import type { ConfiguredWebSearchBackend, WebSearchApiBackendName, WebSearchConfig, HostedSearchTarget } from './types.ts';
+import type { ConfiguredQueryBackend, ConfiguredWebSearchBackend, WebSearchBackendName, WebSearchConfig, WebSearchQueryBackend } from './types.ts';
 import type { Repo } from '@floway-dev/gateway-repo';
 
 // Protocols may check configuration before model dispatch, but should only
 // obtain search results through the session that owns metering and caching.
 type BackendAvailability =
   | Exclude<ConfiguredWebSearchBackend, { type: 'enabled' }>
-  | { readonly type: 'enabled'; readonly backend: WebSearchApiBackendName };
+  | { readonly type: 'enabled'; readonly backend: WebSearchBackendName };
 
 export interface LocalWebSearchService {
   loadConfig(): Promise<WebSearchConfig>;
-  resolveBackend(): Promise<BackendAvailability>;
+  resolveBackend(operation?: 'query' | 'page'): Promise<BackendAvailability>;
   createSession(opts: {
     readonly apiKeyId: string;
-    readonly hosted?: HostedSearchTarget;
+    readonly resolveHosted?: (target: NonNullable<WebSearchConfig['openaiAlpha']>) => Promise<WebSearchQueryBackend | null>;
   }): SearchSession;
 }
 
@@ -39,7 +39,7 @@ export const createLocalWebSearchService = ({
     return configPromise;
   };
 
-  const getConfiguredBackend = (): Promise<ConfiguredWebSearchBackend> => {
+  const getApiBackend = (): Promise<ConfiguredWebSearchBackend> => {
     if (backendPromise !== null) return backendPromise;
     backendPromise = loadConfig().then(resolveConfiguredWebSearchBackend, error => {
       backendPromise = null;
@@ -50,10 +50,25 @@ export const createLocalWebSearchService = ({
 
   return {
     loadConfig,
-    async resolveBackend() {
-      const configured = await getConfiguredBackend();
+    async resolveBackend(operation = 'query') {
+      if (operation === 'query' && (await loadConfig()).backend === 'openai-alpha') {
+        return { type: 'enabled', backend: 'openai-alpha' };
+      }
+      const configured = await getApiBackend();
       return configured.type === 'enabled' ? { type: 'enabled', backend: configured.backend } : configured;
     },
-    createSession: opts => createSearchSession({ ...opts, getBackend: getConfiguredBackend, repo }),
+    createSession({ apiKeyId, resolveHosted }) {
+      // Hosted calls need the current producer's scope and caller grants.
+      // Resolve them lazily, never for a skipped query or a page-only batch.
+      const resolveQuery = async (): Promise<ConfiguredQueryBackend> => {
+        const config = await loadConfig();
+        if (config.backend !== 'openai-alpha') return await getApiBackend();
+        if (!config.openaiAlpha || !resolveHosted) throw new Error('Missing hosted search target or resolver.');
+        const impl = await resolveHosted(config.openaiAlpha);
+        return impl ? { type: 'enabled', backend: config.backend, impl } : { type: 'unavailable' };
+      };
+      let query: Promise<ConfiguredQueryBackend> | undefined;
+      return createSearchSession({ apiKeyId, repo, getBackend: getApiBackend, getQueryBackend: () => query ??= resolveQuery() });
+    },
   };
 };
