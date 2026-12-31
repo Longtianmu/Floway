@@ -1204,8 +1204,13 @@ const en = {
     },
     search: {
       title: 'Search',
-      backendLabel: 'API backend',
-      backendHint: 'Use an API key to search the web and retrieve page content',
+      backendLabel: 'Local search backend',
+      backendHint: 'Choose how Floway runs searches and reads pages',
+      hostedHint: 'Choose an upstream that returns structured web and image results',
+      pageBackend: 'Page retrieval API',
+      upstream: 'Search upstream',
+      model: 'Search model',
+      empty: 'Add an enabled ChatGPT or Custom upstream with a chat model to use OpenAI Alpha Search.',
       backend: {
         disabled: 'Disabled',
         tavily: 'Tavily',
@@ -1217,11 +1222,6 @@ const en = {
       passthrough: {
         title: 'Passthrough OpenAI search',
         description: 'Route /alpha/search and OpenAI Responses hosted search through a selected ChatGPT or OpenAI-compatible upstream',
-        upstream: 'Search upstream',
-        model: 'Search model',
-        otherProtocols: 'Also use this upstream when Floway runs Anthropic Messages and Gemini searches',
-        otherProtocolsHint: 'Web and image searches fail if the upstream does not return structured results. Page reads still use the API backend.',
-        empty: 'Add an enabled ChatGPT or Custom upstream with a chat model to use passthrough search.',
       },
       unavailable: '{{id}} (unavailable)',
       getKeyLink: 'Get API key',

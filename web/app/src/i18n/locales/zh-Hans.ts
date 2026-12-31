@@ -1192,8 +1192,13 @@ const zhHansCN = {
     },
     search: {
       title: '搜索',
-      backendLabel: 'API 后端',
-      backendHint: '使用 API 密钥搜索网页并读取页面内容',
+      backendLabel: '本地搜索后端',
+      backendHint: '选择 Floway 如何执行搜索和读取页面',
+      hostedHint: '请选择能返回结构化网页和图片搜索结果的上游',
+      pageBackend: '页面读取 API',
+      upstream: '搜索上游',
+      model: '搜索模型',
+      empty: '请启用含对话模型的 ChatGPT 或自定义上游。',
       backend: {
         disabled: '禁用',
         tavily: 'Tavily',
@@ -1205,11 +1210,6 @@ const zhHansCN = {
       passthrough: {
         title: '透传 OpenAI 搜索',
         description: '将 /alpha/search 和 OpenAI Responses 托管搜索转发到指定的 ChatGPT 或 OpenAI 兼容上游',
-        upstream: '搜索上游',
-        model: '搜索模型',
-        otherProtocols: '也用于 Floway 代为执行的 Anthropic Messages 和 Gemini 搜索',
-        otherProtocolsHint: '如果上游未返回结构化结果，网页和图片搜索会失败。读取页面内容仍使用 API 后端。',
-        empty: '请添加一个已启用且包含对话模型的 ChatGPT 或自定义上游。',
       },
       unavailable: '{{id}}（不可用）',
       getKeyLink: '获取 API 密钥',

@@ -1,6 +1,5 @@
 import type { WebSearchBackendName } from '@floway-dev/gateway-contracts';
 
-// Hosted searches appear in usage but have no API key in the picker.
 export const SEARCH_BACKEND_LABEL_KEYS: Record<string, string> = {
   'disabled': 'search.backend.disabled',
   'tavily': 'search.backend.tavily',
