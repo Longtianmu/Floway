@@ -1219,7 +1219,7 @@ const en = {
         description: 'Route /alpha/search and OpenAI Responses hosted search through a selected ChatGPT or OpenAI-compatible upstream',
         upstream: 'Search upstream',
         model: 'Search model',
-        otherProtocols: 'Also use this upstream for Anthropic Messages and Gemini searches',
+        otherProtocols: 'Also use this upstream when Floway runs Anthropic Messages and Gemini searches',
         otherProtocolsHint: 'Web and image searches fail if the upstream does not return structured results. Page reads still use the API backend.',
         empty: 'Add an enabled ChatGPT or Custom upstream with a chat model to use passthrough search.',
       },

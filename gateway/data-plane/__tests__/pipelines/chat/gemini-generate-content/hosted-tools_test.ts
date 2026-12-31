@@ -864,7 +864,7 @@ describe('chat/gemini-generate-content hosted-tool shims', () => {
     expect(payloads).toEqual([{ id: expect.any(String), commands: { image_query: [{ q: query }] }, settings: {} }]);
     const body = JSON.parse(res.bodyText) as GeminiGenerateContentResult;
     expect(body.candidates?.[0]?.groundingMetadata).toEqual({
-      imageSearchQueries: [query], groundingChunks: [{ image: { imageUri, sourceUri } }],
+      imageSearchQueries: [query], groundingChunks: [{ image: { imageUri, sourceUri, domain: 'paris.example.com' } }],
     });
   });
 

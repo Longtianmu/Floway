@@ -4,6 +4,7 @@ import {
   type ExternalImageFetcher,
   type GatewayServices,
 } from '../../../../common/index.ts';
+import { createQuerySearchSession, resolveQueryBackend } from '../../../../search/alpha-search/hosted.ts';
 import type {
   HostedToolDispatchSpec,
   HostedToolRegistration,
@@ -448,9 +449,9 @@ const createSearchDispatcher = (options: {
 
     const run = settleHostedToolExecution(
       async () => {
-        const configured = await producer.services.localWebSearch.resolveBackend();
+        const configured = await resolveQueryBackend(producer.services);
         if (configured.type === 'enabled') {
-          session ??= producer.services.localWebSearch.createSession({ apiKeyId: producer.services.auth.apiKey.id });
+          session ??= createQuerySearchSession(producer, configured.backend);
           const outcome = await options.executeEnabled({
             queries,
             turnIndex,
@@ -469,7 +470,9 @@ const createSearchDispatcher = (options: {
 
         const message = configured.type === 'disabled'
           ? 'Web search is not enabled in Floway search settings.'
-          : `Configured web search backend '${configured.backend}' is missing its API credential.`;
+          : configured.type === 'unavailable'
+            ? 'Search model not found.'
+            : `Configured web search backend '${configured.backend}' is missing its API credential.`;
         const errorPayload = { error: message };
         return buildHostedToolExecutionResult({
           toolType: options.toolType,

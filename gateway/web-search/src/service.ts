@@ -1,20 +1,21 @@
 import { resolveConfiguredWebSearchBackend } from './backend.ts';
 import { loadWebSearchConfig } from './config.ts';
 import { createSearchSession, type SearchSession } from './execution/session.ts';
-import type { ConfiguredWebSearchBackend, WebSearchBackendName, WebSearchConfig } from './types.ts';
+import type { ConfiguredWebSearchBackend, WebSearchApiBackendName, WebSearchConfig, HostedSearchTarget } from './types.ts';
 import type { Repo } from '@floway-dev/gateway-repo';
 
 // Protocols may check configuration before model dispatch, but should only
 // obtain search results through the session that owns metering and caching.
 type BackendAvailability =
   | Exclude<ConfiguredWebSearchBackend, { type: 'enabled' }>
-  | { readonly type: 'enabled'; readonly backend: WebSearchBackendName };
+  | { readonly type: 'enabled'; readonly backend: WebSearchApiBackendName };
 
 export interface LocalWebSearchService {
   loadConfig(): Promise<WebSearchConfig>;
   resolveBackend(): Promise<BackendAvailability>;
   createSession(opts: {
     readonly apiKeyId: string;
+    readonly hosted?: HostedSearchTarget;
   }): SearchSession;
 }
 

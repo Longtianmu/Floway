@@ -20,6 +20,7 @@ import {
   rawHttpBodyFromInboundBody,
   readInboundHttpResponseText,
   withUpstreamHandlers,
+  type UpstreamHandlerMap,
 } from '../../common/test-fixtures.ts';
 import { MODEL_CATALOG_REVISION } from '@floway-dev/gateway-catalog';
 import { resolveClientSettings } from '@floway-dev/gateway-contracts';
@@ -177,9 +178,12 @@ const searchEnv = async (options: Parameters<typeof stubUpstreamOptions>[0] = {}
   return { env, model };
 };
 
-const withSearchCalls = async <T>(queries: readonly string[], run: () => Promise<T>) =>
+const withSearchCalls = async <T>(
+  queries: readonly string[], run: () => Promise<T>, alphaSearch?: UpstreamHandlerMap[string]['alphaSearch'],
+) =>
   await withUpstreamHandlers({
     custom: {
+      ...(alphaSearch ? { alphaSearch } : {}),
       anthropicMessages: async (_req, scope) => {
         const stream = createStream<Result<AnthropicMessagesStreamEventEx, OperationStreamError>>(scope, () => (async function* () {
           for (const event of searchCallsInTurn(queries)) yield ok(event);
@@ -609,6 +613,39 @@ describe('chat/anthropic-messages pipeline', () => {
     ]);
     expect(body.usage.server_tool_use.web_search_requests).toBe(1);
     expect(await env.repo.webSearchUsage.listAll()).toMatchObject([{ backend: 'tavily', action: 'search', requests: 1 }]);
+  });
+
+  it('routes opted-in Messages queries through Alpha without forwarding conversation or inventing citations', async () => {
+    const { env, model } = await searchEnv();
+    await env.repo.webSearchConfig.save({
+      ...DEFAULT_WEB_SEARCH_CONFIG,
+      passthroughOpenAiSearch: { enabled: true, upstreamId: 'up_anth_1', model, useForOtherProtocols: true },
+    });
+    const payloads: unknown[] = [];
+    const url = 'https://example.com/docs';
+    const response = await withSearchCalls(['guide', 'opaque'], () =>
+      runHttpEntry(getCompiledHttpRoute('anthropicMessages'), env.services, {
+        body: jsonBody({
+          model, max_tokens: 64, tools: [{ type: 'web_search_20250305', name: 'web_search', allowed_domains: ['example.com'] }],
+          messages: [{ role: 'user', content: 'private' }],
+        }),
+      }), async req => {
+      payloads.push(req.payload);
+      const results = [
+        { type: 'text_result', url, title: 'Docs', snippet: 'Guide' },
+        { type: 'text_result', url: 'https://other.test/', title: 'Other', snippet: 'Blocked' },
+      ];
+      const value = { output: 'opaque', results: payloads.length === 1 ? results : [{ type: 'text_result', url, title: 'Metadata' }] };
+      return { response: operationOk({ status: 200, headers: [] }, { kind: 'json', value }) };
+    });
+    expect(response.status, response.bodyText).toBe(200);
+    expect(payloads).toEqual(['guide', 'opaque'].map(q => ({
+      id: expect.any(String), commands: { search_query: [{ q }] }, settings: { filters: { allowed_domains: ['example.com'] } },
+    })));
+    const { content } = JSON.parse(response.bodyText);
+    expect(content[2].content).toMatchObject([{ type: 'web_search_result', url, title: 'Docs' }]);
+    expect(content[4].content).toMatchObject({ type: 'web_search_tool_result_error', error_code: 'unavailable' });
+    expect(await env.repo.webSearchUsage.listAll()).toMatchObject([{ backend: 'openai-alpha', requests: 2 }]);
   });
 
   it('counts skipped searches toward max_uses without reporting backend usage', async () => {

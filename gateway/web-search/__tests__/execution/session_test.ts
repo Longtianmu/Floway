@@ -5,10 +5,10 @@ import { createJinaWebSearchBackend } from '../../src/backends/jina.ts';
 import { createMicrosoftWebIqWebSearchBackend } from '../../src/backends/microsoft-web-iq.ts';
 import { createTavilyWebSearchBackend } from '../../src/backends/tavily.ts';
 import { createSearchSession } from '../../src/execution/session.ts';
-import type { WebSearchBackend, WebSearchBackendName } from '../../src/types.ts';
+import type { WebSearchBackend, WebSearchApiBackendName } from '../../src/types.ts';
 import { InMemoryRepo } from '@floway-dev/gateway-repo/testing';
 
-const sessionFor = (impl: Partial<WebSearchBackend>, backend: WebSearchBackendName = 'tavily') => {
+const sessionFor = (impl: Partial<WebSearchBackend>, backend: WebSearchApiBackendName = 'tavily') => {
   const repo = new InMemoryRepo();
   const unexpected = async (): Promise<never> => { throw new Error('Unexpected backend method'); };
   const getBackend = vi.fn(async () => ({

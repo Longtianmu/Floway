@@ -1,6 +1,6 @@
 import { validateWebSearchQuery } from './backends/shared.ts';
 import type {
-  WebSearchBackend,
+  WebSearchQueryBackend,
   WebSearchBackendName,
   WebSearchBackendRequest,
   WebSearchBackendResult,
@@ -10,7 +10,7 @@ import { recordWebSearchUsage } from './usage.ts';
 import type { Repo } from '@floway-dev/gateway-repo';
 
 interface RecordableSearchOptions {
-  backend: WebSearchBackend;
+  backend: WebSearchQueryBackend;
   backendName: WebSearchBackendName;
   keyId: string;
   request: WebSearchBackendRequest;

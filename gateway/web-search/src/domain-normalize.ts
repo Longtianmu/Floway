@@ -37,3 +37,9 @@ export const extractUrlHostname = (url: string): string | undefined => {
     return undefined;
   }
 };
+
+export const isWebUrl = (value: unknown): value is string => {
+  if (typeof value !== 'string') return false;
+  const url = URL.parse(value);
+  return url !== null && (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password;
+};

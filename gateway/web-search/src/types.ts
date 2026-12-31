@@ -1,9 +1,9 @@
 import type { SearchBackendErrorCode, SearchError } from './ir/error.ts';
 import type { SearchFilters } from './ir/request.ts';
 import type { SearchHit, SearchImage } from './ir/result.ts';
-import type { WebSearchConfig, WebSearchBackendName } from '@floway-dev/gateway-contracts';
+import type { WebSearchApiBackendName, WebSearchBackendName, WebSearchConfig } from '@floway-dev/gateway-contracts';
 
-export type { WebSearchConfig, WebSearchBackendName } from '@floway-dev/gateway-contracts';
+export type { WebSearchApiBackendName, WebSearchConfig, WebSearchBackendName } from '@floway-dev/gateway-contracts';
 
 export const DEFAULT_WEB_SEARCH_RESULT_COUNT = 10;
 
@@ -71,21 +71,29 @@ export type WebSearchFetchPageResult =
 
 // Searches must honor `request.indexOnly`. Whole-page retrieval without a live
 // fallback requires explicit support via `fetchIndexedPage`.
-export interface WebSearchBackend {
+export interface WebSearchQueryBackend {
   readonly supportsIndexOnly?: boolean;
-  readonly reportsFinalUrl?: boolean;
   search(request: WebSearchBackendRequest): Promise<WebSearchBackendResult>;
   searchImages(request: WebSearchBackendRequest): Promise<WebSearchImageBackendResult>;
+}
+
+export interface HostedSearchTarget {
+  readonly backend: Exclude<WebSearchBackendName, WebSearchApiBackendName>;
+  readonly impl: WebSearchQueryBackend;
+}
+
+export interface WebSearchBackend extends WebSearchQueryBackend {
+  readonly reportsFinalUrl?: boolean;
   fetchPage(request: WebSearchFetchPageRequest): Promise<WebSearchFetchPageResult>;
   fetchIndexedPage?(request: WebSearchFetchPageRequest): Promise<WebSearchFetchPageResult>;
 }
 
 export type ConfiguredWebSearchBackend =
   | { type: 'disabled' }
-  | { type: 'missing-credential'; backend: WebSearchBackendName }
+  | { type: 'missing-credential'; backend: WebSearchApiBackendName }
   | {
     type: 'enabled';
-    backend: WebSearchBackendName;
+    backend: WebSearchApiBackendName;
     impl: WebSearchBackend;
   };
 

@@ -15,9 +15,9 @@ export {
   parseWebSearchConfigStrict,
   saveWebSearchConfig,
 } from './config.ts';
-export { extractUrlHostname, normalizeDomainEntry } from './domain-normalize.ts';
+export { extractUrlHostname, isWebUrl, normalizeDomainEntry } from './domain-normalize.ts';
 export {
   createLocalWebSearchService,
   type LocalWebSearchService,
 } from './service.ts';
-export type { WebSearchConfig } from './types.ts';
+export type { WebSearchConfig, WebSearchQueryBackend, WebSearchBackendRequest } from './types.ts';

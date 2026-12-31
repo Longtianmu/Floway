@@ -15,7 +15,7 @@ import {
 import type { OpenAIAlphaSearchPayload } from '@floway-dev/protocols/openai-alpha-search';
 import type { ProtocolOperationResult } from '@floway-dev/upstream';
 
-const resolvePassthroughCandidates = async (
+export const resolvePassthroughCandidates = async (
   config: WebSearchConfig['passthroughOpenAiSearch'],
   services: GatewayServices,
 ): Promise<readonly GatewayModelCandidate[]> => {

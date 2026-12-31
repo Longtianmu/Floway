@@ -1,4 +1,4 @@
-import { extractUrlHostname, normalizeDomainList } from '../domain-normalize.ts';
+import { extractUrlHostname, isWebUrl, normalizeDomainList } from '../domain-normalize.ts';
 import {
   DEFAULT_WEB_SEARCH_RESULT_COUNT,
   type WebSearchBackend,
@@ -46,12 +46,6 @@ const textQuery = (query: string, request: WebSearchBackendRequest, dates: Resol
   }
   const full = [query, ...domains, ...parts].join(' ');
   return full.length <= MAX_QUERY_LENGTH ? full : [query, ...parts].join(' ');
-};
-
-const isWebUrl = (value: unknown): value is string => {
-  if (typeof value !== 'string') return false;
-  const url = URL.parse(value);
-  return url !== null && (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password;
 };
 
 const isSearchResult = (item: unknown): item is JsonObject & { url: string; title: string } =>

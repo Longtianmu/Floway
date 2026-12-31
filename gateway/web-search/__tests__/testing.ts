@@ -1,3 +1,4 @@
+import { parseWebSearchConfigDefault } from '../src/config.ts';
 import { createSearchSession } from '../src/execution/session.ts';
 import type { LocalWebSearchService } from '../src/service.ts';
 import type { WebSearchBackend } from '../src/types.ts';
@@ -13,7 +14,7 @@ export const createLocalWebSearchStub = (repo: Repo, backend: Partial<WebSearchB
   const impl: WebSearchBackend = { search: unexpected, searchImages: unexpected, fetchPage: unexpected, ...backend };
   const resolveBackend = async () => ({ type: 'enabled' as const, backend: 'tavily' as const, impl });
   return {
-    loadConfig: unexpected,
+    loadConfig: async () => parseWebSearchConfigDefault(),
     resolveBackend,
     createSession: opts => createSearchSession({ ...opts, repo, getBackend: resolveBackend }),
   };

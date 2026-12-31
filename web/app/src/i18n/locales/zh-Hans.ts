@@ -1207,7 +1207,7 @@ const zhHansCN = {
         description: '将 /alpha/search 和 OpenAI Responses 托管搜索转发到指定的 ChatGPT 或 OpenAI 兼容上游',
         upstream: '搜索上游',
         model: '搜索模型',
-        otherProtocols: '也用于 Anthropic Messages 和 Gemini 搜索',
+        otherProtocols: '也用于 Floway 代为执行的 Anthropic Messages 和 Gemini 搜索',
         otherProtocolsHint: '如果上游未返回结构化结果，网页和图片搜索会失败。读取页面内容仍使用 API 后端。',
         empty: '请添加一个已启用且包含对话模型的 ChatGPT 或自定义上游。',
       },

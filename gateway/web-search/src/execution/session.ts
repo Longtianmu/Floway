@@ -6,6 +6,7 @@ import type {
   ConfiguredWebSearchBackend,
   WebSearchBackendFailure,
   WebSearchBackendRequest,
+  HostedSearchTarget,
 } from '../types.ts';
 import { createDomainResolver } from './filters.ts';
 import { matchPages } from './pages.ts';
@@ -53,6 +54,7 @@ export interface SearchSession {
 
 interface SessionOptions {
   readonly apiKeyId: string;
+  readonly hosted?: HostedSearchTarget;
   readonly repo: Repo;
   readonly getBackend: () => Promise<ConfiguredWebSearchBackend>;
 }
@@ -92,7 +94,9 @@ const runQuery = async (
   if (allowedDomains?.length === 0 || (op.kind === 'image-search' && maxResults === 0)) {
     return { operationId: op.id, status: 'skipped' };
   }
-  const active = await options.getBackend();
+  const active = options.hosted === undefined
+    ? await options.getBackend()
+    : { type: 'enabled', ...options.hosted } as const;
   if (signal.aborted) throw signal.reason;
   if (active.type !== 'enabled') return { operationId: op.id, ...unavailable(active) };
   if (filters.indexOnly && active.impl.supportsIndexOnly === false) {

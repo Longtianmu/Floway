@@ -4,7 +4,7 @@ import { createMicrosoftWebIqWebSearchBackend } from './backends/microsoft-web-i
 import { createTavilyWebSearchBackend } from './backends/tavily.ts';
 import { FIXED_WEB_SEARCH_CONFIG_TEST_QUERY } from './config.ts';
 import type { SearchTextBlock } from './ir/result.ts';
-import type { ConfiguredWebSearchBackend, WebSearchConfig, WebSearchConfigConnectionTestResult, WebSearchBackend, WebSearchBackendName } from './types.ts';
+import type { ConfiguredWebSearchBackend, WebSearchConfig, WebSearchConfigConnectionTestResult, WebSearchBackend, WebSearchApiBackendName } from './types.ts';
 
 const toPreviewText = (content: readonly SearchTextBlock[]): string =>
   content
@@ -12,7 +12,7 @@ const toPreviewText = (content: readonly SearchTextBlock[]): string =>
     .join('\n')
     .slice(0, 280);
 
-const BACKEND_FACTORIES: { [N in WebSearchBackendName]: (config: WebSearchConfig) => { apiKey: string; build: (apiKey: string) => WebSearchBackend } } = {
+const BACKEND_FACTORIES: { [N in WebSearchApiBackendName]: (config: WebSearchConfig) => { apiKey: string; build: (apiKey: string) => WebSearchBackend } } = {
   tavily: config => ({ apiKey: config.tavily.apiKey, build: createTavilyWebSearchBackend }),
   'microsoft-web-iq': config => ({ apiKey: config.microsoftWebIq.apiKey, build: createMicrosoftWebIqWebSearchBackend }),
   jina: config => ({ apiKey: config.jina.apiKey, build: createJinaWebSearchBackend }),

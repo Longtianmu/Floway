@@ -1,5 +1,7 @@
-import { protocolError } from '../../../common/index.ts';
+import { protocolError, type GatewayServices } from '../../../common/index.ts';
+import { createQuerySearchSession } from '../../../search/alpha-search/hosted.ts';
 import { decodeBase64UrlJson, encodeBase64UrlJson } from '../../common/lib/base64url-json.ts';
+import type { WebSearchBackendName } from '@floway-dev/gateway-contracts';
 import { normalizeDomainEntry, type SearchFilters, type SearchHit, type SearchSession } from '@floway-dev/gateway-web-search';
 import {
   isJsonObject,
@@ -684,18 +686,19 @@ const runWebSearchStopHandler = async function* (
   shimState.downstreamIndexOffset += 1;
 };
 
-export const rewriteAnthropicMessagesWebSearchStreamToNative = <S>(
-  scope: StageScope<S>,
+export const rewriteAnthropicMessagesWebSearchStreamToNative = (
+  scope: StageScope<GatewayServices>,
   source: Stream<AnthropicMessagesStreamEventEx, OperationStreamError>,
   state: Exclude<AnthropicMessagesWebSearchShimState, { mode: 'inactive' }>,
-  session?: SearchSession,
+  backend?: WebSearchBackendName,
 ): Stream<AnthropicMessagesStreamEventEx, OperationStreamError> => {
-  if (state.mode === 'active' && session === undefined) {
-    throw new Error('Active messages web-search rewrite requires a search session.');
+  if (state.mode === 'active' && backend === undefined) {
+    throw new Error('Active messages web-search rewrite requires a search backend.');
   }
 
   return createStream(scope, producer => (async function* (): AsyncGenerator<Result<AnthropicMessagesStreamEventEx, OperationStreamError>> {
     const reader = producer.open(source);
+    const session = backend === undefined ? undefined : createQuerySearchSession(producer, backend);
     const shimState: ShimStreamingState = {
       downstreamIndexOffset: 0,
       executedSearchCount: 0,
