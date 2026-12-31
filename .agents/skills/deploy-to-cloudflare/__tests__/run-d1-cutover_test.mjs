@@ -24,6 +24,8 @@ function scenario(t, fault = '') {
     previousVersion: previous, previousRevision: previousSha, previousMigration: files[0],
     maintenanceVersion: maintenance, applicationVersion: app, revision: sha,
   };
+  const dashboard = fault.startsWith('dashboard');
+  if (dashboard) record.previousSourceVersion = id(5);
   let current = previous;
   let message = previousSha;
   let generation = 10;
@@ -35,7 +37,7 @@ function scenario(t, fault = '') {
       const script = basename(args[1]);
       if (script === 'capture-bookmark.mjs') {
         assert.ok(options.timeout > bookmarkWindowMs);
-        if (fault === 'bookmark') throw new Error('Cannot capture bookmark');
+        if (fault === 'bookmark' || fault === 'dashboard-bookmark') throw new Error('Cannot capture bookmark');
         writeFileSync(args[3], '{"bookmark":"original-bookmark"}');
       } else if (script === 'check-worker.mjs') {
         if (args[2] === 'ready') {
@@ -73,12 +75,20 @@ function scenario(t, fault = '') {
     }
     if (args[2] === 'versions' && args[3] === 'view') {
       const version = args[4];
+      const live = dashboard && version === previous;
+      const bindings = [{ name: 'DB', type: 'd1', id: fault === 'wrong-db' && version === app ? id(500) : dbId }];
+      if (live && fault === 'dashboard-bindings') bindings.push({ name: 'EXTRA', type: 'kv_namespace', id: id(6) });
       return JSON.stringify({
         id: version,
-        annotations: version === maintenance
+        metadata: { source: live ? 'dash' : 'wrangler' },
+        annotations: live ? {} : version === maintenance
           ? { 'workers/tag': 'floway-d1-maintenance', 'workers/message': `Temporary maintenance (HTTP 503) for ${sha}` }
-          : { 'workers/message': version === app ? sha : previousSha },
-        resources: { bindings: [{ name: 'DB', type: 'd1', id: fault === 'wrong-db' && version === app ? id(500) : dbId }] },
+          : { 'workers/message': version === app || fault === 'dashboard-source' ? sha : previousSha },
+        resources: {
+          bindings,
+          script: { etag: live && fault === 'dashboard-code' ? 'different' : 'original', placement_mode: live ? 'smart' : undefined },
+          script_runtime: { migration_tag: live && fault === 'dashboard-runtime' ? 'v3' : 'v2' },
+        },
       });
     }
     if (args[2] === 'versions' && args[3] === 'deploy') {
@@ -152,6 +162,19 @@ test('failure before database changes returns traffic to the prior worker', asyn
   assert.deepEqual(s.mutations, [maintenance, previous]);
   assert.equal(s.stages.at(-1), 'recovered-previous');
 });
+test('keeps the live dashboard version for rollback after verifying its stamped source', async t => {
+  const s = scenario(t, 'dashboard-bookmark');
+  await assert.rejects(s.execute(), /Cannot capture bookmark/);
+  assert.deepEqual(s.mutations, [maintenance, previous]);
+  assert.equal(s.stages.at(-1), 'recovered-previous');
+});
+for (const fault of ['dashboard-source', 'dashboard-code', 'dashboard-runtime', 'dashboard-bindings']) {
+  test(`rejects a mismatched dashboard deployment before switching traffic (${fault})`, async t => {
+    const s = scenario(t, fault);
+    await assert.rejects(s.execute(), /Unexpected version metadata|does not match/);
+    assert.deepEqual(s.mutations, []);
+  });
+}
 test('partial migration restores and verifies the bookmark before reverting the worker', async t => {
   const s = scenario(t, 'partial');
   await assert.rejects(s.execute(), /Second migration failed/);

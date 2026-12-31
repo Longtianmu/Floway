@@ -3,6 +3,7 @@ import { closeSync, existsSync, fsyncSync, openSync, readFileSync, readdirSync, 
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 import { parse } from 'jsonc-parser';
 
@@ -100,6 +101,25 @@ export async function runCutover({ record, directory, config, files, run, note, 
     const bindings = version.resources?.bindings?.filter(binding => binding.name === 'DB');
     if (version.id !== id || !check(version.annotations ?? {}) || bindings?.length !== 1
       || bindings[0].type !== 'd1' || bindings[0].id !== databaseId) throw new Error(`Unexpected version metadata or D1 binding for ${id}`);
+    return version;
+  };
+  const verifyFallback = async () => {
+    const source = record.previousSourceVersion;
+    const matchesRevision = annotations => annotations['workers/message'] === previousRevision;
+    if (source === undefined) return verifyVersion(previousVersion, matchesRevision);
+    if (!uuid.test(source) || !sha.test(previousRevision) || [previousVersion, maintenanceVersion, applicationVersion].includes(source)) {
+      throw new Error('Invalid source version for the previous dashboard deployment');
+    }
+    const [live, stamped] = await Promise.all([
+      verifyVersion(previousVersion, annotations => annotations['workers/message'] === undefined && !annotations['workers/tag']),
+      verifyVersion(source, matchesRevision),
+    ]);
+    const etag = stamped.resources.script?.etag;
+    if (live.metadata?.source !== 'dash' || typeof etag !== 'string' || !etag || live.resources.script?.etag !== etag
+      || !stamped.resources.script_runtime || !isDeepStrictEqual(live.resources.script_runtime, stamped.resources.script_runtime)
+      || !isDeepStrictEqual(live.resources.bindings, stamped.resources.bindings)) {
+      throw new Error('Dashboard deployment does not match the recorded source version');
+    }
   };
   const rows = async (sql) => {
     const result = await json('d1', 'execute', 'DB', '--remote', '--command', sql);
@@ -124,7 +144,7 @@ export async function runCutover({ record, directory, config, files, run, note, 
   const pending = files.filter(name => !before.includes(name));
   if (!pending.length) throw new Error('No pending D1 migrations for this cutover');
   await Promise.all([
-    verifyVersion(previousVersion, annotations => annotations['workers/message'] === previousRevision),
+    verifyFallback(),
     verifyVersion(maintenanceVersion, annotations => annotations['workers/tag'] === 'floway-d1-maintenance'
       && annotations['workers/message']?.endsWith(revision)),
     verifyVersion(applicationVersion, annotations => annotations['workers/message'] === revision

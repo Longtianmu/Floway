@@ -30,7 +30,11 @@ Create a fresh private directory under `.wrangler/floway-rollouts/<APPLICATION_I
 }
 ```
 
-Use JSON `null` for an empty migration ledger. The initial binding probe's message identifies the code fallback for a new installation. Run the read-only preflight while the old application is serving.
+Use JSON `null` for an empty migration ledger. The initial binding probe's message identifies the code fallback for a new installation.
+
+If a dashboard placement change created an untagged version without a message, keep that live ID as `previousVersion`. Use `pnpm wrangler versions view <VERSION_ID> --json` to identify the prior version with the same script ETag, runtime and bindings and a Git revision in its message. Record its ID in `previousSourceVersion` and its revision in `previousRevision`. Preflight verifies both versions before changing traffic.
+
+Run the read-only preflight while the old application is serving.
 
 ```bash
 node .agents/skills/deploy-to-cloudflare/scripts/run-d1-cutover.mjs <APPLICATION_ID> --preflight
