@@ -1,5 +1,5 @@
 import type { WebSearchConfig } from './types.ts';
-import { WEB_SEARCH_API_BACKEND_NAMES, isWebSearchApiBackendName } from '@floway-dev/gateway-contracts';
+import { WEB_SEARCH_BACKEND_NAMES, isWebSearchApiBackendName, isWebSearchBackendName } from '@floway-dev/gateway-contracts';
 import { getRepo } from '@floway-dev/gateway-repo';
 import type { Repo } from '@floway-dev/gateway-repo';
 import { isJsonObject } from '@floway-dev/json-shared';
@@ -25,8 +25,8 @@ export const parseWebSearchConfigStrict = (input: unknown): WebSearchConfig => {
   if (!isJsonObject(input)) {
     throw new Error('search config must be a JSON object');
   }
-  if (input.backend !== 'disabled' && !isWebSearchApiBackendName(input.backend)) {
-    const allowed = ['disabled', ...WEB_SEARCH_API_BACKEND_NAMES].map(name => `'${name}'`).join(', ');
+  if (input.backend !== 'disabled' && !isWebSearchBackendName(input.backend)) {
+    const allowed = ['disabled', ...WEB_SEARCH_BACKEND_NAMES].map(name => `'${name}'`).join(', ');
     throw new Error(`search config backend must be one of ${allowed}, got ${JSON.stringify(input.backend)}`);
   }
   const credential = (name: string) => {
@@ -35,19 +35,26 @@ export const parseWebSearchConfigStrict = (input: unknown): WebSearchConfig => {
     if (typeof slot.apiKey !== 'string') throw new Error(`search config ${name}.apiKey must be a string`);
     return { apiKey: slot.apiKey.trim() };
   };
+  let openaiAlpha: WebSearchConfig['openaiAlpha'];
+  if (input.openaiAlpha !== undefined) {
+    const alpha = input.openaiAlpha;
+    if (!isJsonObject(alpha) || typeof alpha.upstreamId !== 'string' || typeof alpha.model !== 'string') {
+      throw new Error('search config openaiAlpha must contain upstreamId and model');
+    }
+    if (alpha.pageBackend !== 'disabled' && !isWebSearchApiBackendName(alpha.pageBackend)) {
+      throw new Error('search config openaiAlpha.pageBackend must be disabled or an API backend');
+    }
+    openaiAlpha = { upstreamId: alpha.upstreamId.trim(), model: alpha.model.trim(), pageBackend: alpha.pageBackend };
+  }
+  if (input.backend === 'openai-alpha' && (!openaiAlpha?.upstreamId || !openaiAlpha.model)) {
+    throw new Error('OpenAI Alpha search requires an upstream and model');
+  }
   if (!isJsonObject(input.passthroughOpenAiSearch)) {
     throw new Error('search config passthroughOpenAiSearch must be an object');
   }
   const passthrough = input.passthroughOpenAiSearch;
   if (typeof passthrough.enabled !== 'boolean' || typeof passthrough.upstreamId !== 'string' || typeof passthrough.model !== 'string') {
     throw new Error('search config passthroughOpenAiSearch must contain enabled, upstreamId, and model');
-  }
-  const { useForOtherProtocols } = passthrough;
-  if (useForOtherProtocols !== undefined && typeof useForOtherProtocols !== 'boolean') {
-    throw new Error('search config passthroughOpenAiSearch.useForOtherProtocols must be a boolean');
-  }
-  if (useForOtherProtocols && !passthrough.enabled) {
-    throw new Error('using OpenAI search for other protocols requires enabled passthrough');
   }
   const upstreamId = passthrough.upstreamId.trim();
   const model = passthrough.model.trim();
@@ -60,7 +67,8 @@ export const parseWebSearchConfigStrict = (input: unknown): WebSearchConfig => {
     microsoftWebIq: credential('microsoftWebIq'),
     jina: credential('jina'),
     deepseek: credential('deepseek'),
-    passthroughOpenAiSearch: { enabled: passthrough.enabled, upstreamId, model, ...(useForOtherProtocols ? { useForOtherProtocols } : {}) },
+    ...(openaiAlpha === undefined ? {} : { openaiAlpha }),
+    passthroughOpenAiSearch: { enabled: passthrough.enabled, upstreamId, model },
   };
 };
 

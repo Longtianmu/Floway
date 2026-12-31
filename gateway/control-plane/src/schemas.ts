@@ -45,6 +45,7 @@ import {
   type MetricsBucketGranularity,
   tokenUsageUnattributedUserId,
   WEB_SEARCH_API_BACKEND_NAMES,
+  WEB_SEARCH_BACKEND_NAMES,
 } from '@floway-dev/gateway-contracts';
 import type { SingleSignOnSettings } from '@floway-dev/gateway-repo';
 import {
@@ -416,27 +417,30 @@ export const upstreamOptionsQuery = z.object({ view: z.enum(['key', 'view', 'all
 // --- search config ---
 
 export const webSearchConfigSchema = z.object({
-  backend: z.enum(['disabled', ...WEB_SEARCH_API_BACKEND_NAMES]),
+  backend: z.enum(['disabled', ...WEB_SEARCH_BACKEND_NAMES]),
   tavily: z.object({ apiKey: z.string() }),
   microsoftWebIq: z.object({ apiKey: z.string() }),
   jina: z.object({ apiKey: z.string() }),
   deepseek: z.object({ apiKey: z.string() }).exactOptional(),
+  openaiAlpha: z.object({
+    upstreamId: z.string(),
+    model: z.string(),
+    pageBackend: z.enum(['disabled', ...WEB_SEARCH_API_BACKEND_NAMES]),
+  }).exactOptional(),
   passthroughOpenAiSearch: z.object({
     enabled: z.boolean(),
-    useForOtherProtocols: z.boolean().exactOptional(),
     upstreamId: z.string(),
     model: z.string(),
   }),
 }).superRefine((config, ctx) => {
-  if (config.backend === 'deepseek' && !config.deepseek) {
+  const alpha = config.backend === 'openai-alpha';
+  if (!config.deepseek && (config.backend === 'deepseek' || (alpha && config.openaiAlpha?.pageBackend === 'deepseek'))) {
     ctx.addIssue({ code: 'custom', path: ['deepseek'], message: 'Missing DeepSeek configuration' });
   }
-  if (!config.passthroughOpenAiSearch.enabled) {
-    if (config.passthroughOpenAiSearch.useForOtherProtocols) {
-      ctx.addIssue({ code: 'custom', path: ['passthroughOpenAiSearch', 'useForOtherProtocols'], message: 'Enable OpenAI search passthrough first' });
-    }
-    return;
+  if (alpha && (!config.openaiAlpha?.upstreamId.trim() || !config.openaiAlpha.model.trim())) {
+    ctx.addIssue({ code: 'custom', path: ['openaiAlpha'], message: 'Select a search upstream and model' });
   }
+  if (!config.passthroughOpenAiSearch.enabled) return;
   if (config.passthroughOpenAiSearch.upstreamId.trim() === '') {
     ctx.addIssue({ code: 'custom', path: ['passthroughOpenAiSearch', 'upstreamId'], message: 'Select an upstream' });
   }
@@ -647,7 +651,7 @@ export const singleSignOnTestBody = z.object({
 
 // Bump EXPORT_VERSION unconditionally whenever the export/import payload schema
 // changes; incrementing this version never requires human approval.
-export const EXPORT_VERSION = 42;
+export const EXPORT_VERSION = 43;
 
 export const importBody = z.object({
   version: z.literal(EXPORT_VERSION, {

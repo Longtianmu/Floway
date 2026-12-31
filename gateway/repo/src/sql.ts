@@ -1466,7 +1466,7 @@ interface WebSearchConfigRow {
   passthrough_openai_search: number;
   alpha_search_upstream_id: string;
   alpha_search_model: string;
-  alpha_search_other_protocols: number;
+  openai_alpha_json: string | null;
 }
 
 class SqlWebSearchConfigRepo implements WebSearchConfigRepo {
@@ -1475,7 +1475,7 @@ class SqlWebSearchConfigRepo implements WebSearchConfigRepo {
   async get(): Promise<unknown | null> {
     const row = await this.db
       .prepare(`SELECT backend, tavily_api_key, microsoft_web_iq_api_key, jina_api_key, deepseek_api_key,
-                       passthrough_openai_search, alpha_search_upstream_id, alpha_search_model, alpha_search_other_protocols
+                       passthrough_openai_search, alpha_search_upstream_id, alpha_search_model, openai_alpha_json
                 FROM search_config WHERE id = 1`)
       .first<WebSearchConfigRow>();
     if (!row) throw new Error('search_config singleton row missing');
@@ -1485,22 +1485,24 @@ class SqlWebSearchConfigRepo implements WebSearchConfigRepo {
       microsoftWebIq: { apiKey: row.microsoft_web_iq_api_key },
       jina: { apiKey: row.jina_api_key },
       deepseek: { apiKey: row.deepseek_api_key },
+      ...(row.openai_alpha_json === null ? {} : {
+        openaiAlpha: parseStoredJson<unknown>(row.openai_alpha_json, 'search_config.openai_alpha_json is malformed'),
+      }),
       passthroughOpenAiSearch: {
         enabled: row.passthrough_openai_search === 1,
         upstreamId: row.alpha_search_upstream_id,
         model: row.alpha_search_model,
-        ...(row.alpha_search_other_protocols === 1 ? { useForOtherProtocols: true } : {}),
       },
     };
   }
 
   async save(config: WebSearchConfig): Promise<void> {
-    const { backend, tavily, microsoftWebIq, jina, deepseek, passthroughOpenAiSearch } = config;
+    const { backend, tavily, microsoftWebIq, jina, deepseek, openaiAlpha, passthroughOpenAiSearch } = config;
     await this.db
       .prepare(
         `INSERT INTO search_config (
            id, backend, tavily_api_key, microsoft_web_iq_api_key, jina_api_key, deepseek_api_key,
-           passthrough_openai_search, alpha_search_upstream_id, alpha_search_model, alpha_search_other_protocols, updated_at
+           passthrough_openai_search, alpha_search_upstream_id, alpha_search_model, openai_alpha_json, updated_at
          ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
          ON CONFLICT (id) DO UPDATE SET
            backend = excluded.backend,
@@ -1511,13 +1513,13 @@ class SqlWebSearchConfigRepo implements WebSearchConfigRepo {
            passthrough_openai_search = excluded.passthrough_openai_search,
            alpha_search_upstream_id = excluded.alpha_search_upstream_id,
            alpha_search_model = excluded.alpha_search_model,
-           alpha_search_other_protocols = excluded.alpha_search_other_protocols,
+           openai_alpha_json = excluded.openai_alpha_json,
            updated_at = excluded.updated_at`,
       )
       .bind(
         backend, tavily.apiKey, microsoftWebIq.apiKey, jina.apiKey, deepseek.apiKey,
         passthroughOpenAiSearch.enabled ? 1 : 0, passthroughOpenAiSearch.upstreamId,
-        passthroughOpenAiSearch.model, passthroughOpenAiSearch.useForOtherProtocols ? 1 : 0,
+        passthroughOpenAiSearch.model, openaiAlpha === undefined ? null : JSON.stringify(openaiAlpha),
       )
       .run();
   }

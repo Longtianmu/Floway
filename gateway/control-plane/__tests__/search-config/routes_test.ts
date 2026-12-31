@@ -45,13 +45,19 @@ test('/api/search-config PUT persists config and POST /test returns preview', as
         jina: { apiKey: 'jina-test' },
         passthroughOpenAiSearch: { enabled: false, upstreamId: '', model: '' },
       };
-      const config = { ...oldForm, deepseek: { apiKey: 'deepseek-test' } };
+      const config = {
+        ...oldForm,
+        deepseek: { apiKey: 'deepseek-test' },
+        openaiAlpha: { upstreamId: 'search', model: 'm', pageBackend: 'disabled' },
+      };
       const put = (input: unknown) => requestApp('/api/search-config', {
         method: 'PUT',
         headers: { 'content-type': 'application/json', 'x-floway-session': adminSession },
         body: JSON.stringify(input),
       });
       assertEquals((await put({ ...config, backend: 'deepseek' })).status, 200);
+      assertEquals((await put({ ...config, backend: 'openai-alpha' })).status, 200);
+      assertEquals((await put({ ...config, backend: 'openai-alpha', openaiAlpha: { upstreamId: 'search', model: 'm' } })).status, 400);
       const putResponse = await put(oldForm);
       assertEquals(putResponse.status, 200);
       assertEquals(await putResponse.json(), config);

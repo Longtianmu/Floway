@@ -8,9 +8,9 @@ export const getWebSearchConfigRoute = async (c: Context) => c.json(await loadWe
 
 export const putWebSearchConfigRoute = async (c: CtxWithJson<typeof webSearchConfigSchema>) => {
   const input = c.req.valid('json');
-  // A form loaded before the upgrade cannot supply the new credential.
-  const deepseek = input.deepseek ?? (await loadWebSearchConfig()).deepseek;
-  const config = await saveWebSearchConfig({ ...input, deepseek });
+  // Keep settings that a form loaded before the upgrade could not supply.
+  const stored = input.deepseek && input.openaiAlpha ? undefined : await loadWebSearchConfig();
+  const config = await saveWebSearchConfig({ ...stored, ...input });
   return c.json(config);
 };
 

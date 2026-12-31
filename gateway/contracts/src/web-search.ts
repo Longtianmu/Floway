@@ -1,19 +1,22 @@
 export const WEB_SEARCH_API_BACKEND_NAMES = ['tavily', 'microsoft-web-iq', 'jina', 'deepseek'] as const;
 export type WebSearchApiBackendName = (typeof WEB_SEARCH_API_BACKEND_NAMES)[number];
 
-// Usage covers both API-key backends and searches executed by an upstream.
 export const WEB_SEARCH_BACKEND_NAMES = [...WEB_SEARCH_API_BACKEND_NAMES, 'openai-alpha'] as const;
 export type WebSearchBackendName = (typeof WEB_SEARCH_BACKEND_NAMES)[number];
 
 export interface WebSearchConfig {
-  backend: 'disabled' | WebSearchApiBackendName;
+  backend: 'disabled' | WebSearchBackendName;
   tavily: { apiKey: string };
   microsoftWebIq: { apiKey: string };
   jina: { apiKey: string };
   deepseek: { apiKey: string };
+  openaiAlpha?: {
+    upstreamId: string;
+    model: string;
+    pageBackend: 'disabled' | WebSearchApiBackendName;
+  };
   passthroughOpenAiSearch: {
     enabled: boolean;
-    useForOtherProtocols?: boolean;
     upstreamId: string;
     model: string;
   };

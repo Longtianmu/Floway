@@ -938,7 +938,8 @@ test('a full export re-imports verbatim — the export→import round trip is cl
   await repo.performance.set(PERFORMANCE_2);
   const config = {
     ...DEFAULT_WEB_SEARCH_CONFIG,
-    backend: 'tavily' as const,
+    backend: 'openai-alpha' as const,
+    openaiAlpha: { upstreamId: CUSTOM_UPSTREAM.id, model: 'query', pageBackend: 'disabled' as const },
     tavily: { apiKey: 'tk' },
     deepseek: { apiKey: 'deepseek-test' },
   };
