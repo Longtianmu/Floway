@@ -1,5 +1,5 @@
 import { protocolError, type GatewayServices } from '../../../common/index.ts';
-import { createLocalSearchSession } from '../../../search/alpha-search/hosted.ts';
+import { createLocalSearchSession, type LocalSearchSession } from '../../../search/alpha-search/hosted.ts';
 import { decodeBase64UrlJson, encodeBase64UrlJson } from '../../common/lib/base64url-json.ts';
 import { normalizeDomainEntry, type SearchFilters, type SearchHit, type SearchSession } from '@floway-dev/gateway-web-search';
 import {
@@ -692,7 +692,7 @@ export const rewriteAnthropicMessagesWebSearchStreamToNative = (
 ): Stream<AnthropicMessagesStreamEventEx, OperationStreamError> => {
   return createStream(scope, producer => (async function* (): AsyncGenerator<Result<AnthropicMessagesStreamEventEx, OperationStreamError>> {
     const reader = producer.open(source);
-    let session: SearchSession | undefined;
+    let session: LocalSearchSession | undefined;
     const shimState: ShimStreamingState = {
       downstreamIndexOffset: 0,
       executedSearchCount: 0,
@@ -886,6 +886,7 @@ export const rewriteAnthropicMessagesWebSearchStreamToNative = (
         throw new Error('intercepted web search ended before its content block closed.');
       }
     } finally {
+      session?.close();
       reader.discard();
     }
   })(), { moveResources: [source] });

@@ -817,8 +817,7 @@ describe('chat/gemini-generate-content hosted-tool shims', () => {
     });
   });
 
-  // https://developers.openai.com/api/docs/guides/tools-web-search#image-search-results
-  it('grounds Gemini images through ChatGPT Alpha with the API backend disabled and keeps the conversation private', async () => {
+  const hostedSearchEnv = async () => {
     const { repo, services } = createTestPipelineEnv();
     const target = { upstreamId: 'up_search', model: 'gpt-search', pageBackend: 'disabled' } as const;
     await seedUpstream(repo, makeUpstreamRecord(), [makeTestUpstreamModel({
@@ -829,7 +828,43 @@ describe('chat/gemini-generate-content hosted-tool shims', () => {
       makeTestUpstreamModel({ id: target.model, endpoints: { openaiResponses: {} } }),
     ]);
     await repo.webSearchConfig.save({ ...DEFAULT_WEB_SEARCH_CONFIG, backend: 'openai-alpha', openaiAlpha: target });
+    return services;
+  };
 
+  it('cancels pending Alpha work when the model blocks a turn after requesting a search', async () => {
+    const services = await hostedSearchEnv();
+    const started = Promise.withResolvers<AbortSignal>();
+    const res = await withUpstreamHandlers({
+      custom: {
+        geminiGenerateContent: async (_req, scope) => {
+          const stream = createStream<Result<GeminiGenerateContentStreamEvent, OperationStreamError>>(scope, () => (async function* () {
+            const parts = [{ functionCall: { name: 'google_search', args: { queries: ['pending'] } } }];
+            yield ok({ candidates: [{ index: 0, content: { role: 'model', parts } }] });
+            await started.promise;
+            yield ok({ promptFeedback: { blockReason: 'SAFETY' } });
+          })());
+          return { response: operationOk({ status: 200, headers: [] }, stream) };
+        },
+      },
+      chatgpt: {
+        alphaSearch: async (_req, scope) => {
+          started.resolve(scope.signal);
+          await new Promise<void>(resolve => scope.signal.addEventListener('abort', () => resolve(), { once: true }));
+          return { response: err({ kind: 'aborted' }) };
+        },
+      },
+    }, () => runGeminiHttpEntry(services, {
+      url: 'http://localhost/v1beta/models/gemini-shimmed:generateContent',
+      body: jsonBody({ contents: [{ role: 'user', parts: [{ text: 'Search' }] }], tools: [{ googleSearch: {} }] }),
+    }));
+    expect(res.status, res.bodyText).toBe(200);
+    expect(JSON.parse(res.bodyText).promptFeedback.blockReason).toBe('SAFETY');
+    expect((await started.promise).aborted).toBe(true);
+  });
+
+  // https://developers.openai.com/api/docs/guides/tools-web-search#image-search-results
+  it('grounds Gemini images through ChatGPT Alpha with the API backend disabled and keeps the conversation private', async () => {
+    const services = await hostedSearchEnv();
     const imageUri = 'https://cdn.example.com/tower.jpg';
     const sourceUri = 'https://paris.example.com/eiffel';
     const query = 'Eiffel Tower';

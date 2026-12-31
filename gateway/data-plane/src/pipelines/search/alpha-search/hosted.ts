@@ -26,6 +26,7 @@ const MAX_DOMAIN_HINTS = 100;
 const createAlphaQueryBackend = async (
   producer: StageScope<GatewayServices>,
   candidates: readonly GatewayModelCandidate[],
+  pending: Set<Promise<unknown>>,
 ): Promise<WebSearchQueryBackend> => {
   // The compiled route graph imports the local Alpha stage. Resolve this
   // dependency only when an authorized session actually needs the backend.
@@ -33,6 +34,7 @@ const createAlphaQueryBackend = async (
   const id = crypto.randomUUID();
   const { services, signal } = producer;
   const query = async (request: WebSearchBackendRequest, command: 'search_query' | 'image_query') => {
+    request.signal?.throwIfAborted();
     signal.throwIfAborted();
     const { userLocation, recencyDays, maxResults } = request;
     // Large lists still apply in full to every returned URL in SearchSession.
@@ -58,6 +60,7 @@ const createAlphaQueryBackend = async (
       { candidates, 'inbound.http.headers': [], payload: { id, commands: { [command]: [entry] }, settings } },
       services.subRequestServices(),
     );
+    pending.add(call);
     try {
       const { response } = await call;
       signal.throwIfAborted();
@@ -72,9 +75,9 @@ const createAlphaQueryBackend = async (
       if (body.kind !== 'json' || !isJsonObject(body.value) || !Array.isArray(body.value.results)) {
         return unavailable('Search upstream did not return structured results.');
       }
-      return { type: 'ok', results: body.value.results.slice(0, maxResults) } as const;
+      return { type: 'ok', results: body.value.results } as const;
     } finally {
-      producer.cancel(call);
+      if (pending.delete(call)) producer.cancel(call);
     }
   };
 
@@ -96,7 +99,7 @@ const createAlphaQueryBackend = async (
         });
       }
       if (response.results.length && !results.length) return unavailable('Search upstream returned no usable text results.');
-      return { type: 'ok', results };
+      return { type: 'ok', results: results.slice(0, request.maxResults) };
     },
     async searchImages(request) {
       const response = await query(request, 'image_query');
@@ -112,16 +115,37 @@ const createAlphaQueryBackend = async (
         });
       }
       if (response.results.length && !images.length) return unavailable('Search upstream returned no usable image results.');
-      return { type: 'ok', images };
+      return { type: 'ok', images: images.slice(0, request.maxResults) };
     },
   };
 };
 
-export const createLocalSearchSession = (scope: StageScope<GatewayServices>): SearchSession =>
-  scope.services.localWebSearch.createSession({
+export interface LocalSearchSession extends SearchSession {
+  close(): void;
+}
+
+// Tool calls start while the model stream is still producing events. Its
+// owner may exit before consuming the results, even without a disconnect.
+export const createLocalSearchSession = (scope: StageScope<GatewayServices>): LocalSearchSession => {
+  let pending: Set<Promise<unknown>> | undefined;
+  const lifetime = new AbortController();
+  const session = scope.services.localWebSearch.createSession({
     apiKeyId: scope.services.auth.apiKey.id,
     resolveHosted: async target => {
       const candidates = await resolveAlphaSearchCandidates(target, scope.services);
-      return candidates.length === 0 ? null : await createAlphaQueryBackend(scope, candidates);
+      if (candidates.length === 0 || lifetime.signal.aborted) return null;
+      pending = new Set();
+      return await createAlphaQueryBackend(scope, candidates, pending);
     },
   });
+  return {
+    execute: (request, signal) => session.execute(request, AbortSignal.any([signal, lifetime.signal])),
+    close() {
+      lifetime.abort();
+      if (pending) {
+        for (const call of pending) scope.cancel(call);
+        pending.clear();
+      }
+    },
+  };
+};

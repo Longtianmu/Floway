@@ -34,7 +34,6 @@ import {
   normalizeDomainEntry,
   type SearchRequestIR,
   type SearchResultIR,
-  type SearchSession,
 } from '@floway-dev/gateway-web-search';
 import { isJsonObject, readSafeJsonInteger, type TextValue } from '@floway-dev/json-shared';
 import { type OpenAIErrorBodyEx } from '@floway-dev/protocols/common';
@@ -740,7 +739,6 @@ const createSearchDispatcher = (
   includeResults: boolean,
   includeSources: boolean,
 ): HostedToolDispatcher => {
-  let localSession: SearchSession | undefined;
   let alphaSessionId: string | undefined;
   const types = searchContentTypes(tool);
 
@@ -819,8 +817,9 @@ const createSearchDispatcher = (
         };
       }
 
-      localSession ??= createLocalSearchSession(producerCtx.producer);
-      const result = await localSession.execute({
+      if (loopState.localSearch === null) return abortedResolution(signal);
+      loopState.localSearch ??= createLocalSearchSession(producerCtx.producer);
+      const result = await loopState.localSearch.execute({
         operations: parsedCommands.filter(isOpenAISearchOperation),
         ...responsesSearchRequestOptions(tool, commands.response_length),
       }, signal);

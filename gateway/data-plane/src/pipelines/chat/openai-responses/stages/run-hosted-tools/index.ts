@@ -6,6 +6,7 @@ import {
   operationStreamErrorToError,
   type GatewayServices,
 } from '../../../../common/index.ts';
+import type { LocalSearchSession } from '../../../../search/alpha-search/hosted.ts';
 import { sidecarCodecFactoryFor, SidecarDomain, type ChatTargetApi } from '../../../common/index.ts';
 import {
   openaiResponsesInputError,
@@ -141,6 +142,7 @@ interface HostedToolResultSlot {
 }
 
 export interface HostedToolLoopState {
+  localSearch?: LocalSearchSession | null;
   iterationCount: number;
   remainingToolCalls: number | undefined;
 }
@@ -1736,6 +1738,8 @@ export const runOpenAIResponsesHostedToolsStage = defineStep({
             currentReader = nextReader;
           }
         } finally {
+          loopState.localSearch?.close();
+          loopState.localSearch = null;
           // Cancel active child calls before discarding readers so leaf
           // upstream I/O observes `signal.aborted === true` synchronously
           // before stream teardown drains.

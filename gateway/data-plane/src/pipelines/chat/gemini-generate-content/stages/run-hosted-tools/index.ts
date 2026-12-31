@@ -2,6 +2,7 @@ import {
   isAbortedOperationStreamError,
   type GatewayServices,
 } from '../../../../common/index.ts';
+import type { LocalSearchSession } from '../../../../search/alpha-search/hosted.ts';
 import {
   sidecarCodecFactoryFor,
   SidecarDomain,
@@ -62,6 +63,7 @@ import {
 } from '@floway-dev/upstream';
 
 interface HostedToolLoopState {
+  localSearch?: LocalSearchSession | null;
   iterationCount: number;
 }
 
@@ -1043,6 +1045,8 @@ export const runGeminiGenerateContentHostedToolsStage = defineStep({
             activeTurnReader = producer.open(nextRes.response.value.body);
           }
         } finally {
+          loopState.localSearch?.close();
+          loopState.localSearch = null;
           cancelNextCall();
         }
       })(), { moveResources: [firstStream] });

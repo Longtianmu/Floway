@@ -410,7 +410,6 @@ const createSearchDispatcher = (options: {
     readonly groundingChunks: readonly GeminiGenerateContentGroundingChunk[];
   }>;
 }): HostedToolDispatchSpec['dispatcher'] => {
-  let session: SearchSession | undefined;
   return ({ call, loopState, producer }) => {
     const { signal } = producer;
     const turnIndex = loopState.iterationCount;
@@ -451,11 +450,12 @@ const createSearchDispatcher = (options: {
       async () => {
         const configured = await producer.services.localWebSearch.resolveBackend();
         if (configured.type === 'enabled') {
-          session ??= createLocalSearchSession(producer);
+          if (loopState.localSearch === null) return { aborted: true as const };
+          loopState.localSearch ??= createLocalSearchSession(producer);
           const outcome = await options.executeEnabled({
             queries,
             turnIndex,
-            session,
+            session: loopState.localSearch,
             producer,
           });
           return buildHostedToolExecutionResult({

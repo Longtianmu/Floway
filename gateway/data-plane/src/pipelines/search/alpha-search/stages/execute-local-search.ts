@@ -101,6 +101,8 @@ export const executeLocalAlphaSearchStage = defineTerminal({
     } catch (error) {
       if (scope.signal.aborted) return { response: abortedError(scope.signal) };
       throw error;
+    } finally {
+      session.close();
     }
   },
 });
