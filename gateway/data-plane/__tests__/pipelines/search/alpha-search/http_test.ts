@@ -32,8 +32,8 @@ const searchUpstream = () => buildMockUpstreamRecord({
 const searchManualModels = (modelIds: readonly string[]) =>
   modelIds.map(upstreamModelId => ({ upstreamModelId, kind: 'generation' as const, endpoints: { openaiResponses: {} } }));
 
-const setupPassthrough = async () => {
-  const { apiKey, repo } = await setupAppTest({ upstream: null, webSearchConfig: PASSTHROUGH_CONFIG });
+const setupAlphaTarget = async (webSearchConfig = PASSTHROUGH_CONFIG) => {
+  const { apiKey, repo } = await setupAppTest({ upstream: null, webSearchConfig });
   await saveUpstreamForTest(repo.upstreams, searchUpstream(), { manualModels: searchManualModels(['gpt-search']) });
   await warmModelsForTest();
   return { apiKey, repo };
@@ -96,7 +96,7 @@ describe('/alpha/search data plane', () => {
       { reason: 'denied-model', path: SEARCH_PATHS[1] },
       { reason: 'excluded-upstream', path: SEARCH_PATHS[0] },
     ] as const)('returns the same missing-model response for $reason at $path', async ({ path, reason }) => {
-      const { apiKey, repo } = await setupPassthrough();
+      const { apiKey, repo } = await setupAlphaTarget();
       const request = { model: 'caller-context', commands: { search_query: [{ q: 'Floway' }] } };
       let upstreamCalls = 0;
       await withMockedFetch(
@@ -134,8 +134,45 @@ describe('/alpha/search data plane', () => {
   });
 
   describe('command execution', () => {
+    it('routes local queries to the hosted backend, filters hits and refuses a denied target without fallback', async () => {
+      const { apiKey, repo } = await setupAlphaTarget({
+        ...TAVILY_CONFIG, backend: 'openai-alpha',
+        openaiAlpha: { upstreamId: 'up_alpha', model: 'gpt-search', pageBackend: 'disabled' },
+      });
+      const calls: Request[] = [];
+      const commands = { search_query: [{ q: 'Floway' }] };
+      const settings = { filters: { allowed_domains: ['example.com'] } };
+      const payload = { id: 'caller-id', model: 'caller-model', input: 'private', commands, settings };
+      await withMockedFetch(request => {
+        calls.push(request);
+        return Response.json({
+          output: 'opaque', results: [
+            { type: 'text_result', url: 'https://example.com/', title: 'Docs', snippet: 'allowed hit' },
+            { type: 'text_result', url: 'https://outside.test/', title: 'Other', snippet: 'blocked hit' },
+          ],
+        });
+      }, async () => {
+        const allowed = await postSearch(apiKey.key, payload);
+        const result = await allowed.json() as SearchResponseBody;
+        expect(allowed.status, JSON.stringify(result)).toBe(200);
+        expect(result).toMatchObject({ encrypted_output: null, output: expect.stringContaining('allowed hit') });
+        expect(result.output).not.toMatch(/opaque|blocked hit/);
+        await repo.apiKeys.save({ ...apiKey, upstreamIds: [] });
+        const denied = await postSearch(apiKey.key, payload);
+        expect(denied.status).toBe(200);
+        expect((await denied.json() as SearchResponseBody).output).toMatch(/error|failed/i);
+      });
+      expect(calls).toHaveLength(1);
+      expect(calls[0].url).toBe('https://search.example.com/alpha/search');
+      expect(await calls[0].json()).toEqual({ id: expect.any(String), model: 'gpt-search', commands, settings });
+      expect(await repo.webSearchUsage.listAll()).toMatchObject([{ backend: 'openai-alpha', keyId: apiKey.id, action: 'search', requests: 1 }]);
+    });
+
     it('raw-passthrough mode dispatches to the selected custom upstream and preserves its response', async () => {
-      const { apiKey } = await setupPassthrough();
+      const { apiKey, repo } = await setupAlphaTarget({
+        ...PASSTHROUGH_CONFIG, backend: 'openai-alpha',
+        openaiAlpha: { upstreamId: 'other', model: 'other', pageBackend: 'disabled' },
+      });
       const upstreamPayload = {
         encrypted_output: 'opaque',
         output: 'upstream output',
@@ -166,10 +203,11 @@ describe('/alpha/search data plane', () => {
         model: 'gpt-search',
         commands: { search_query: [{ q: 'Floway' }], image_query: null },
       });
+      expect(await repo.webSearchUsage.listAll()).toEqual([]);
     });
 
     it('preserves the upstream error when the Alpha handler throws', async () => {
-      const { apiKey } = await setupPassthrough();
+      const { apiKey } = await setupAlphaTarget();
       const response = await withUpstreamHandlers({
         custom: { alphaSearch: async () => { throw new Error('alpha search panic'); } },
       }, async () => await postSearch(apiKey.key, { commands: { search_query: [{ q: 'Floway' }] } }));

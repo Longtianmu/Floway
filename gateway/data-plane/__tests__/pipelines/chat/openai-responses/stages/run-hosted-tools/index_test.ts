@@ -6,8 +6,10 @@ import {
   createTestPipelineEnv,
   makeTestApiKey,
   rawHttpBodyFromInboundBody,
+  withUpstreamHandlers,
 } from '../../../../common/test-fixtures.ts';
 import {
+  createStubResponsesHandlers,
   invokeHttpEntry,
   makeFunctionCallTurnEvents,
   makeSimpleResponseEvents,
@@ -572,6 +574,42 @@ describe('OpenAI Responses hosted-tools ReAct loop and sub-request boundaries', 
     expect(inputs).toHaveLength(0);
     expect(fetch).not.toHaveBeenCalled();
     expect(await env.repo.webSearchUsage.listAll()).toEqual([]);
+  });
+
+  it('sends only the local query to the hosted backend and filters results before Responses feedback', async () => {
+    const { env, model } = await searchEnv();
+    await seedUpstreamModel(env.repo, { kind: 'chatgpt', upstreamId: 'up_lookup', model: { id: 'lookup' } });
+    await env.repo.webSearchConfig.save({
+      ...DEFAULT_WEB_SEARCH_CONFIG, backend: 'openai-alpha',
+      openaiAlpha: { upstreamId: 'up_lookup', model: 'lookup', pageBackend: 'disabled' },
+    });
+    const commands = { search_query: [{ q: 'Floway' }] };
+    const filters = { allowed_domains: ['example.com'] };
+    const { inputs, onGenerate } = searchTurns(JSON.stringify(commands));
+    const forwarded: unknown[] = [];
+    const { response, bodyText } = await withUpstreamHandlers({
+      ...createStubResponsesHandlers({ onGenerate }),
+      chatgpt: {
+        alphaSearch: async req => {
+          forwarded.push({ upstreamId: req.upstream.id, model: req.model.id, payload: req.payload });
+          const results = [
+            { type: 'text_result', url: 'https://example.com/', snippet: 'allowed hit' },
+            { type: 'text_result', url: 'https://outside.test/', snippet: 'blocked hit' },
+          ];
+          return { response: operationOk({ status: 200, headers: [] }, { kind: 'json', value: { output: 'opaque', results } }) };
+        },
+      },
+    }, async () => await invokeHttpEntry(getCompiledHttpRoute('openaiResponses'), env, {
+      body: { model, tools: [{ type: 'web_search', filters }], input: 'private conversation' },
+    }));
+    expect(response.status, bodyText).toBe(200);
+    expect(forwarded).toEqual([{
+      upstreamId: 'up_lookup', model: 'lookup', payload: { id: expect.any(String), commands, settings: { filters } },
+    }]);
+    const feedback = inputs[1]?.input.find(item => item.type === 'function_call_output');
+    expect(feedback?.output).toContain('allowed hit');
+    expect(feedback?.output).not.toMatch(/blocked hit|opaque/);
+    expect(await env.repo.webSearchUsage.listAll()).toMatchObject([{ backend: 'openai-alpha', action: 'search', requests: 1 }]);
   });
 
   it.each([
