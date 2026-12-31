@@ -75,7 +75,7 @@ const prepareAnthropicMessagesCountTokensWebSearchStage = defineStep({
     response: required<ProtocolOperationResult<'anthropicMessagesCountTokens'>>(),
   },
   execute: async (req, scope) => {
-    const targetApi = anthropicMessagesCountTokensTargetPicker.pick(req.upstream.kind, req.model.endpoints);
+    const targetApi = anthropicMessagesCountTokensTargetPicker.pick(req.upstream.kind, req.model);
     if (!shouldRunWebSearchShim(targetApi, req.model.options)) {
       return await scope.next(req);
     }
@@ -92,14 +92,16 @@ const prepareAnthropicMessagesCountTokensWebSearchStage = defineStep({
 });
 
 export const anthropicMessagesCountTokensRoute = defineHttpRoute(
-  compose({
+  anchors => compose({
     name: 'gateway:anthropic-messages-count-tokens',
     spaces: [gatewaySpace, protocolOpSpaces.anthropicMessagesCountTokens],
     request: INBOUND_HTTP_REQUEST,
     response: INBOUND_HTTP_RESPONSE,
     stages: [
+      ...anchors.beforeReadBody,
       createReadHttpRequestStage(ANTHROPIC_MESSAGES_PAYLOAD_SPILL_SCHEMA),
       parseAnthropicMessagesCountTokensHttpStage,
+      ...anchors.afterParse,
       encodeAnthropicMessagesCountTokensResponseStage,
       createResolveCandidatesStage({
         kind: 'generation',
@@ -113,8 +115,10 @@ export const anthropicMessagesCountTokensRoute = defineHttpRoute(
         unwrap: (payload, scope) => unwrapAnthropicMessagesAffinity(payload, affinityCodecFor(scope.services.auth)),
         routingUnavailableError: anthropicMessagesRoutingUnavailableError,
       }),
+      ...anchors.afterRouting,
       applyTranslationDumpStage,
       createRunFailoverStage(message => anthropicMessagesErrorBody('rate_limit_error', message)),
+      ...anchors.perAttempt,
       createProjectAffinityIngressStage('anthropicMessagesCountTokens', {
         project: projectAnthropicMessagesAffinityIngress,
       }),

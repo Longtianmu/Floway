@@ -11,6 +11,7 @@ import {
 } from '../../../common/lib/openai-search/commands.ts';
 import {
   formatSearchResultsText,
+  renderImageSearchOutcome,
   renderPageOutcomeEntry,
   renderSearchOutcomeEntries,
   requireSearchOutcome,
@@ -35,6 +36,7 @@ import {
 const renderAlphaSearchOutput = (
   commands: readonly OpenAISearchCommand[],
   result: SearchResultIR<OpenAISearchOperation>,
+  caption = false,
 ): string => {
   let index = 0;
   return commands.map(command => {
@@ -44,11 +46,12 @@ const renderAlphaSearchOutput = (
       const op = command.attempted;
       if (op.kind === 'find') return command.message;
       return formatSearchResultsText(
-        op.kind === 'search' ? op.query : op.url,
+        op.kind === 'open' ? op.url : op.query,
         [{ url: '', title: command.title, snippet: command.message }],
       );
     }
     case 'search': return formatSearchResultsText(command.query, renderSearchOutcomeEntries(requireSearchOutcome(result, index++, command.id)));
+    case 'image-search': return renderImageSearchOutcome(command.query, requireSearchOutcome(result, index++, command.id), caption).outputText;
     case 'open':
     case 'find': return renderPageOutcomeEntry(command, requireSearchOutcome(result, index++, command.id)).snippet;
     }
@@ -86,7 +89,7 @@ export const executeLocalAlphaSearchStage = defineTerminal({
     if (parsed.commands.length === 0) {
       return jsonOkResponse({
         encrypted_output: null,
-        output: 'No web search commands were provided. Populate at least one of `search_query`, `open`, or `find`.',
+        output: 'No web search commands were provided. Populate at least one of `search_query`, `image_query`, `open`, or `find`.',
       });
     }
 
@@ -96,7 +99,10 @@ export const executeLocalAlphaSearchStage = defineTerminal({
         operations: parsed.commands.filter(isOpenAISearchOperation),
         ...openAISearchRequestOptions(body.settings, body.commands?.response_length),
       }, scope.signal);
-      return jsonOkResponse({ encrypted_output: null, output: renderAlphaSearchOutput(parsed.commands, result) });
+      return jsonOkResponse({
+        encrypted_output: null,
+        output: renderAlphaSearchOutput(parsed.commands, result, body.settings?.image_settings?.caption),
+      });
     } catch (error) {
       if (scope.signal.aborted) return { response: abortedError(scope.signal) };
       throw error;

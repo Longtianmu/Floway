@@ -60,6 +60,16 @@ const HOST_CONTRIBUTION_CONTRACT_TYPES: Readonly<
       ],
     },
   },
+  customModelMetadata: {
+    server: {
+      '@floway-dev/upstream-custom-shared': [
+        'CustomModelMetadataContext',
+        'CustomModelMetadataEnricher',
+        'CustomModelMetadataEntry',
+      ],
+    },
+    web: {},
+  },
   modelsCatalog: {
     server: {
       '@floway-dev/gateway-data-plane/models-catalog': [
@@ -78,6 +88,18 @@ const HOST_CONTRIBUTION_CONTRACT_TYPES: Readonly<
     },
     web: {},
   },
+  pipelineStages: {
+    server: {
+      '@floway-dev/gateway-data-plane/pipeline-stages': [
+        'GatewayRequest',
+        'GatewayServices',
+        'InboundHttpResponse',
+        'InboundProtocolResponse',
+        'PluginPipelineStep',
+      ],
+    },
+    web: {},
+  },
   scheduledJobs: {
     server: {
       '@floway-dev/gateway-plugins-shared': [
@@ -86,6 +108,28 @@ const HOST_CONTRIBUTION_CONTRACT_TYPES: Readonly<
       ],
     },
     web: {},
+  },
+  controlRoutes: {
+    server: {
+      '@floway-dev/gateway-plugins-shared': [
+        'PluginControlRoutesAuth',
+        'PluginControlRoutesAuthMethod',
+        'PluginControlRoutesUser',
+        'PluginControlRoutesVars',
+      ],
+    },
+    web: {},
+  },
+  panel: {
+    server: {},
+    web: {
+      '@floway-dev/gateway-plugins-shared': [
+        'PluginPanelFetch',
+        'PluginPanelLoadContext',
+        'PluginPanelLoader',
+        'PluginPanelProps',
+      ],
+    },
   },
 };
 
@@ -96,12 +140,27 @@ const isContributionDeclared = (
   switch (key) {
   case 'upstreams':
     return (contributions.upstreams?.length ?? 0) > 0;
+  case 'customModelMetadata':
+    return contributions.customModelMetadata !== undefined;
   case 'modelsCatalog':
     return contributions.modelsCatalog !== undefined;
+  case 'pipelineStages':
+    return (contributions.pipelineStages?.length ?? 0) > 0;
   case 'scheduledJobs':
     return (contributions.scheduledJobs?.length ?? 0) > 0;
+  case 'controlRoutes':
+    return contributions.controlRoutes !== undefined;
+  case 'panel':
+    return contributions.panel !== undefined;
   }
 };
+
+export const hasDeclaredContribution = (
+  contributions: PluginContributions,
+  contributionType: string,
+): boolean =>
+  Object.hasOwn(HOST_CONTRIBUTION_CONTRACT_TYPES, contributionType)
+  && isContributionDeclared(contributions, contributionType as PluginContributionKey);
 const mergeContractTypeMap = (
   target: Record<string, Set<string>>,
   source: HostContractTypeMap,

@@ -6,6 +6,7 @@ import {
   createRunFailoverStage,
   gatewaySpace,
   INBOUND_HTTP_RESPONSE,
+  type RoutePluginAnchors,
 } from '../../../common/index.ts';
 import { geminiQuotaErrorPayload, geminiRpcErrorPayload } from '../../../common/lib/gemini-errors.ts';
 import { anthropicMessagesCountTokensTarget } from '../../anthropic-messages/target.ts';
@@ -30,7 +31,7 @@ import {
   geminiGenerateContentCountTokensTargetPicker,
   routeGeminiGenerateContentCountTokensTargetStage,
 } from './stages/route-target.ts';
-import { compose, required } from '@floway-dev/pipeline';
+import { compose, optional, required } from '@floway-dev/pipeline';
 import { GEMINI_COUNT_TOKENS_PAYLOAD_SPILL_SCHEMA } from '@floway-dev/protocols/gemini-generate-content';
 import { protocolOpSpaces } from '@floway-dev/upstream';
 
@@ -42,18 +43,22 @@ const encodeGeminiGenerateContentCountTokensResponseStage = createEncodeProtocol
   ),
 });
 
-export const geminiGenerateContentCountTokensPipeline = compose({
+export const buildGeminiGenerateContentCountTokensPipeline = (
+  anchors: Pick<RoutePluginAnchors, 'afterParse' | 'afterRouting' | 'perAttempt'>,
+) => compose({
   name: 'gateway:gemini-generate-content-count-tokens',
   spaces: [gatewaySpace, protocolOpSpaces.geminiGenerateContentCountTokens],
   request: {
     'inbound.http.headers': required,
     'inbound.http.raw': required,
+    'inbound.http.maxBodyBytes': optional,
     modelId: required,
   },
   response: INBOUND_HTTP_RESPONSE,
   stages: [
     createReadHttpRequestStage(GEMINI_COUNT_TOKENS_PAYLOAD_SPILL_SCHEMA),
     parseGeminiGenerateContentCountTokensHttpStage,
+    ...anchors.afterParse,
     encodeGeminiGenerateContentCountTokensResponseStage,
     createResolveCandidatesStage({
       kind: 'generation',
@@ -66,8 +71,10 @@ export const geminiGenerateContentCountTokensPipeline = compose({
       unwrap: (payload, scope) => unwrapGeminiGenerateContentAffinity(payload, affinityCodecFor(scope.services.auth)),
       routingUnavailableError: geminiGenerateContentRoutingUnavailableError,
     }),
+    ...anchors.afterRouting,
     applyTranslationDumpStage,
     createRunFailoverStage(geminiQuotaErrorPayload),
+    ...anchors.perAttempt,
     createProjectAffinityIngressStage('geminiGenerateContentCountTokens', {
       project: projectGeminiGenerateContentAffinityIngress,
     }),

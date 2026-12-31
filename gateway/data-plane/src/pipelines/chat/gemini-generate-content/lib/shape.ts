@@ -5,12 +5,15 @@ import {
 } from '../../../image/common/index.ts';
 import {
   chatTargetPicker,
+  clampMinMaxTokens,
+  formatCacheBustMarker,
   type ChatTargetApi,
 } from '../../common/index.ts';
-import { isTextValueNonEmpty, type TextValue } from '@floway-dev/json-shared';
+import { isJsonObject, isTextValueNonEmpty, type TextValue } from '@floway-dev/json-shared';
 import {
   geminiGenerateContentWantsImageOutput,
   hasGeminiGenerateContentInlineInputImages,
+  SKIP_THOUGHT_SIGNATURE_VALIDATOR,
   type GeminiGenerateContentContent,
   type GeminiGenerateContentPayload,
 } from '@floway-dev/protocols/gemini-generate-content';
@@ -20,12 +23,7 @@ import {
   type ImageEndpointKey,
 } from '@floway-dev/upstream-shared';
 
-const geminiGenerateContentChatTargetPicker = chatTargetPicker([
-  'geminiGenerateContent',
-  'openaiChatCompletions',
-  'anthropicMessages',
-  'openaiResponses',
-]);
+const geminiGenerateContentChatTargetPicker = chatTargetPicker('geminiGenerateContentTargetProtocol');
 
 const geminiImageGenerationTargetPicker = imageTargetPicker(
   'geminiGenerateContent',
@@ -56,7 +54,7 @@ const findGeminiGenerateContentTarget = (
   }
   if (!modelSupportsTextOutput(model)) return null;
   return geminiGenerateContentChatTargetPicker.canServe(model.endpoints)
-    ? geminiGenerateContentChatTargetPicker.pick(model.endpoints)
+    ? geminiGenerateContentChatTargetPicker.pick(model)
     : null;
 };
 
@@ -104,6 +102,92 @@ const hasNonEmptyGeminiSystemInstruction = <TText extends TextValue>(
     part.text !== undefined
       ? isTextValueNonEmpty(part.text) || Object.keys(part).length > 1
       : Object.keys(part).length > 0);
+};
+
+export const applyGeminiGenerateContentForceBreakPrefixCache = <TText extends TextValue = string>(
+  payload: GeminiGenerateContentPayload<TText>,
+  options: UpstreamOptionValues,
+): GeminiGenerateContentPayload<TText> => {
+  if (!options.forceBreakPrefixCache) return payload;
+  const markerPart = { text: formatCacheBustMarker() as TText };
+  return {
+    ...payload,
+    systemInstruction: payload.systemInstruction != null
+      ? {
+          ...payload.systemInstruction,
+          parts: [markerPart, ...(payload.systemInstruction.parts ?? [])],
+        }
+      : { parts: [markerPart] },
+  };
+};
+
+export const applyGeminiGenerateContentMergeConsecutiveSameRole = <TText extends TextValue = string>(
+  payload: GeminiGenerateContentPayload<TText>,
+  options: UpstreamOptionValues,
+): GeminiGenerateContentPayload<TText> => {
+  if (!options.mergeConsecutiveSameRole || payload.contents.length < 2) return payload;
+  let mutated = false;
+  const merged: GeminiGenerateContentContent<TText>[] = [];
+  for (const content of payload.contents) {
+    const previous = merged.at(-1);
+    const effectiveRole = content.role ?? 'user';
+    if (previous !== undefined && (previous.role ?? 'user') === effectiveRole) {
+      mutated = true;
+      merged[merged.length - 1] = {
+        ...previous,
+        parts: [...(previous.parts ?? []), ...(content.parts ?? [])],
+      };
+    } else {
+      merged.push(content);
+    }
+  }
+  return mutated ? { ...payload, contents: merged } : payload;
+};
+
+export const applyGeminiGenerateContentMissingThoughtSignature = <TText extends TextValue = string>(
+  payload: GeminiGenerateContentPayload<TText>,
+  options: UpstreamOptionValues,
+): GeminiGenerateContentPayload<TText> => {
+  if (options.geminiGenerateContentMissingThoughtSignature !== 'skip-sentinel' || !Array.isArray(payload.contents)) {
+    return payload;
+  }
+  let mutated = false;
+  const contents = payload.contents.map(content => {
+    if (!isJsonObject(content) || content.role !== 'model' || !Array.isArray(content.parts) || content.parts.length === 0) {
+      return content;
+    }
+    const firstCallIndex = content.parts.findIndex(part => isJsonObject(part) && part.functionCall !== undefined);
+    if (firstCallIndex === -1) return content;
+    const hasSignedFunctionCall = content.parts.some(
+      part => isJsonObject(part)
+        && part.functionCall !== undefined
+        && typeof part.thoughtSignature === 'string'
+        && part.thoughtSignature !== '',
+    );
+    if (hasSignedFunctionCall) return content;
+    mutated = true;
+    const parts = content.parts.map((part, index) =>
+      index === firstCallIndex
+        ? { ...part, thoughtSignature: SKIP_THOUGHT_SIGNATURE_VALIDATOR }
+        : part);
+    return { ...content, parts };
+  });
+  return mutated ? { ...payload, contents } : payload;
+};
+
+export const applyGeminiGenerateContentMinMaxTokens = <TText extends TextValue = string>(
+  payload: GeminiGenerateContentPayload<TText>,
+  options: UpstreamOptionValues,
+): GeminiGenerateContentPayload<TText> => {
+  const clamped = clampMinMaxTokens(payload.generationConfig?.maxOutputTokens, options.minMaxTokens);
+  if (clamped === undefined) return payload;
+  return {
+    ...payload,
+    generationConfig: {
+      ...payload.generationConfig,
+      maxOutputTokens: clamped,
+    },
+  };
 };
 
 export const applyGeminiGenerateContentRoleCompatibility = <TText extends TextValue = string>(

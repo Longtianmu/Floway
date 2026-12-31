@@ -23,14 +23,18 @@ import {
   serializeOpenAIResponsesStream,
   shouldSerializeStreamItems,
 } from '../../../../../src/pipelines/chat/common/lib/stream-compatibility.ts';
+import { buildChatTranslateOptions } from '../../../../../src/pipelines/chat/common/lib/translate.ts';
 import { reshapeTranslatedCountTokens } from '../../../../../src/pipelines/chat/common/lib/translated-count-tokens.ts';
 import { chatTargetPicker, countTokensTargetPicker } from '../../../../../src/pipelines/chat/common/target.ts';
+import type { GatewayServices } from '../../../../../src/pipelines/common/index.ts';
 import {
   makeTestCandidate,
+  makeTestUpstreamModel,
   makeTestUpstreamRegistration,
   TEST_SERVER_SECRET,
   withUpstreamRegistrations,
 } from '../../../common/test-fixtures.ts';
+import { resolveClientSettings } from '@floway-dev/gateway-contracts';
 import { decodeHex } from '@floway-dev/json-shared';
 import {
   compile,
@@ -43,6 +47,7 @@ import {
   ok,
   required,
   type Result,
+  type StageScope,
   type Stream,
 } from '@floway-dev/pipeline';
 import type { AnthropicMessagesPayload, AnthropicMessagesStreamEventEx } from '@floway-dev/protocols/anthropic-messages';
@@ -66,6 +71,7 @@ import {
   type OperationStreamError,
   type ProtocolOperationResult,
 } from '@floway-dev/upstream';
+import { stubUpstreamOptions } from '@floway-dev/upstream/testing';
 
 describe('chat/common domain libraries', () => {
   it('affinity codec wraps/unwraps blobs and selectAffinityCandidates orders preferred -> compatible -> degrading', async () => {
@@ -364,9 +370,9 @@ describe('chat/common domain libraries', () => {
       delta: 'x',
     })).toBe(true);
 
-    const picker = chatTargetPicker(['anthropicMessages', 'openaiResponses']);
+    const picker = chatTargetPicker('anthropicMessagesTargetProtocol');
     expect(picker.canServe({ openaiResponses: {} })).toBe(true);
-    expect(picker.pick({ openaiResponses: {} })).toBe('openaiResponses');
+    expect(picker.pick(makeTestUpstreamModel({ endpoints: { openaiResponses: {} } }))).toBe('openaiResponses');
     expect(picker.canServe({ openaiEmbeddings: {} })).toBe(false);
 
     const okResponsesCount = reshapeTranslatedCountTokens(
@@ -401,14 +407,14 @@ describe('chat/common domain libraries', () => {
         }),
       })],
     });
-    const countPicker = countTokensTargetPicker(['openaiResponses', 'anthropicMessages']);
+    const countPicker = countTokensTargetPicker('openaiResponsesTargetProtocol');
     withUpstreamRegistrations([
       makeTestUpstreamRegistration('azure', { anthropicMessagesCountTokens: dummyCountPipeline }),
     ], () => {
       expect(countPicker.canServe('azure', { openaiResponses: {} })).toBe(false);
       expect(countPicker.canServe('azure', { openaiResponses: {}, anthropicMessages: {} })).toBe(true);
-      expect(countPicker.pick('azure', { openaiResponses: {}, anthropicMessages: {} })).toBe('anthropicMessages');
-      expect(countPicker.pick('plugin:third-party', { openaiResponses: {} })).toBe('openaiResponses');
+      expect(countPicker.pick('azure', makeTestUpstreamModel({ endpoints: { openaiResponses: {}, anthropicMessages: {} } }))).toBe('anthropicMessages');
+      expect(countPicker.pick('plugin:third-party', makeTestUpstreamModel({ endpoints: { openaiResponses: {} } }))).toBe('openaiResponses');
     });
 
     const okCount = reshapeTranslatedCountTokens(
@@ -500,5 +506,54 @@ describe('chat/common domain libraries', () => {
       response: err({ kind: 'transport', error: transportCause }),
       upstreamTranslation: { targetApi: 'geminiGenerateContent' },
     });
+  });
+
+  it('buildChatTranslateOptions resolves anthropicMessagesFallbackMaxTokens and forwards protocol and client translation options', () => {
+    const scope = {
+      services: {
+        auth: {
+          apiKey: { serverSecret: TEST_SERVER_SECRET },
+          clientSettings: resolveClientSettings({
+            user: {
+              openaiChatCompletionsReasoningTextField: 'reasoning_content',
+              openaiChatCompletionsRoundTripSidecar: 'thinking_blocks',
+            },
+          }),
+        },
+        fileStore: undefined,
+      },
+    } as unknown as StageScope<GatewayServices>;
+
+    const baseModel = makeTestUpstreamModel({
+      id: 'claude-sonnet',
+      limits: { max_output_tokens: 64000 },
+      options: stubUpstreamOptions({
+        anthropicMessagesFallbackMaxTokens: { preset: 'auto' },
+        openaiChatCompletionsToolResultMedia: 'inline',
+        geminiGenerateContentMissingThoughtSignature: 'omit',
+      }),
+    });
+    const autoWithLimit = buildChatTranslateOptions(baseModel, scope);
+    expect(autoWithLimit.fallbackMaxOutputTokens).toBe(64000);
+    expect(autoWithLimit.openaiChatCompletionsToolResultMedia).toBe('inline');
+    expect(autoWithLimit.geminiGenerateContentMissingThoughtSignature).toBe('omit');
+    expect(autoWithLimit.openaiChatCompletionsReasoningTextField).toBe('reasoning_content');
+    expect(autoWithLimit.openaiChatCompletionsRoundTripSidecar).toBe('thinking_blocks');
+
+    const autoWithoutLimit = buildChatTranslateOptions(
+      makeTestUpstreamModel({ id: 'claude-sonnet', limits: {} }),
+      scope,
+    );
+    expect(autoWithoutLimit.fallbackMaxOutputTokens).toBeUndefined();
+
+    const customOverride = buildChatTranslateOptions(
+      makeTestUpstreamModel({
+        id: 'claude-sonnet',
+        limits: { max_output_tokens: 64000 },
+        options: stubUpstreamOptions({ anthropicMessagesFallbackMaxTokens: { value: '16384' } }),
+      }),
+      scope,
+    );
+    expect(customOverride.fallbackMaxOutputTokens).toBe(16384);
   });
 });
