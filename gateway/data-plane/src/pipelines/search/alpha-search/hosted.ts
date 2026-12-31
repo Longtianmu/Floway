@@ -1,5 +1,4 @@
 import type { GatewayServices } from '../../common/index.ts';
-import { getCompiledSubRequest } from '../../compiled.ts';
 import { resolveAlphaSearchCandidates } from './stages/prepare-passthrough.ts';
 import type { GatewayModelCandidate } from '@floway-dev/gateway-catalog';
 import {
@@ -24,10 +23,13 @@ const MAX_DOMAIN_HINTS = 100;
 // results have distinct meanings.
 // https://github.com/openai/codex/pull/32898
 // https://developers.openai.com/api/docs/guides/tools-web-search#image-search-results
-const createAlphaQueryBackend = (
+const createAlphaQueryBackend = async (
   producer: StageScope<GatewayServices>,
   candidates: readonly GatewayModelCandidate[],
-): WebSearchQueryBackend => {
+): Promise<WebSearchQueryBackend> => {
+  // The compiled route graph imports the local Alpha stage. Resolve this
+  // dependency only when an authorized session actually needs the backend.
+  const { getCompiledSubRequest } = await import('../../compiled.ts');
   const id = crypto.randomUUID();
   const { services, signal } = producer;
   const query = async (request: WebSearchBackendRequest, command: 'search_query' | 'image_query') => {
@@ -120,6 +122,6 @@ export const createLocalSearchSession = (scope: StageScope<GatewayServices>): Se
     apiKeyId: scope.services.auth.apiKey.id,
     resolveHosted: async target => {
       const candidates = await resolveAlphaSearchCandidates(target, scope.services);
-      return candidates.length === 0 ? null : createAlphaQueryBackend(scope, candidates);
+      return candidates.length === 0 ? null : await createAlphaQueryBackend(scope, candidates);
     },
   });
