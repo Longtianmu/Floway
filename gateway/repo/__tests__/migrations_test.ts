@@ -21,6 +21,8 @@ const MIGRATIONS_WITH_SHARED_PREFIX: ReadonlySet<string> = new Set([
   '0107_rename_custom_tool_shim_flag.sql',
   '0123_dump_record_blobs.sql',
   '0123_user_quota_hard_limit.sql',
+  '0131_unify_chatgpt_quota_metric_labels.sql',
+  '0131_user_quota_chatgpt_reset_labels.sql',
 ]);
 
 test('every migration file has a unique numeric prefix', () => {
