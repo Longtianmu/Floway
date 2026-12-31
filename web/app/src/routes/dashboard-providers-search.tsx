@@ -19,7 +19,7 @@ import {
 import type { Route } from './+types/dashboard-providers-search';
 import { requireDashboardAdmin } from './guards';
 import { useDangerTextClass, PageHeader, EmptyStateLine, Dropdown, LISTBOX_POSITIONING, PANEL_STACK_CLASS, SETTINGS_COLUMN_MAX_WIDTH_CLASS, SETTINGS_PAGE_CLASS, TWO_COLUMN_FORM_CLASS, OpenLinkLabel, OutcomeMessageBar, useOutcomeToasts, Panel, SecretInput, SectionHeader, SettingsExpander, SettingsSwitch, StatusBadge, TooltipIconButton } from '@floway-dev/web-ui';
-import { Button, Field, Link, Option, Text } from '@floway-dev/web-winui';
+import { Button, Checkbox, Field, Link, Option, Text } from '@floway-dev/web-winui';
 
 type SearchConfigTestResult = InferResponseType<typeof api.api['search-config']['test']['$post'], 200>;
 
@@ -175,13 +175,16 @@ function SearchSettings({ config, models, upstreams }: {
     if (!model) throw new Error(`Search passthrough upstream ${upstreamId} has no chat model`);
     setDraft(current => ({
       ...current,
-      passthroughOpenAiSearch: { enabled: true, upstreamId, model: model.id },
+      passthroughOpenAiSearch: { ...current.passthroughOpenAiSearch, enabled: true, upstreamId, model: model.id },
     }));
   }, [models]);
 
   const togglePassthrough = useCallback((enabled: boolean) => {
     if (!enabled) {
-      setDraft(current => ({ ...current, passthroughOpenAiSearch: { ...current.passthroughOpenAiSearch, enabled: false } }));
+      setDraft(current => ({
+        ...current,
+        passthroughOpenAiSearch: { ...current.passthroughOpenAiSearch, enabled: false, useForOtherProtocols: false },
+      }));
       return;
     }
     const selected = eligibleUpstreams.find(upstream => upstream.id === draft.passthroughOpenAiSearch.upstreamId)
@@ -305,7 +308,7 @@ function SearchSettings({ config, models, upstreams }: {
         <SettingsExpander
           action={<SettingsSwitch
             checked={draft.passthroughOpenAiSearch.enabled}
-            disabled={eligibleUpstreams.length === 0}
+            disabled={!draft.passthroughOpenAiSearch.enabled && eligibleUpstreams.length === 0}
             label={t('search.passthrough.title')}
             onChange={togglePassthrough}
           />}
@@ -365,6 +368,17 @@ function SearchSettings({ config, models, upstreams }: {
                 </Dropdown>
               </Field>
             </div>
+            <Field hint={t('search.passthrough.otherProtocolsHint')}>
+              <Checkbox
+                checked={draft.passthroughOpenAiSearch.enabled && draft.passthroughOpenAiSearch.useForOtherProtocols === true}
+                disabled={!draft.passthroughOpenAiSearch.enabled}
+                label={t('search.passthrough.otherProtocols')}
+                onChange={(_, data) => setDraft(current => ({
+                  ...current,
+                  passthroughOpenAiSearch: { ...current.passthroughOpenAiSearch, useForOtherProtocols: data.checked === true },
+                }))}
+              />
+            </Field>
             {eligibleUpstreams.length === 0 && <Text size={200} className="text-fui-fg3">{t('search.passthrough.empty')}</Text>}
           </div>
         </SettingsExpander>
