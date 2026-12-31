@@ -817,6 +817,57 @@ describe('chat/gemini-generate-content hosted-tool shims', () => {
     });
   });
 
+  // https://developers.openai.com/api/docs/guides/tools-web-search#image-search-results
+  it('grounds Gemini images through ChatGPT Alpha with the API backend disabled and keeps the conversation private', async () => {
+    const { repo, services } = createTestPipelineEnv();
+    const target = { enabled: true, useForOtherProtocols: true, upstreamId: 'up_search', model: 'gpt-search' };
+    await seedUpstream(repo, makeUpstreamRecord(), [makeTestUpstreamModel({
+      id: 'gemini-shimmed', endpoints: { geminiGenerateContent: {} },
+      options: stubUpstreamOptions({ geminiGenerateContentWebSearch: 'shim' }),
+    })]);
+    await seedUpstream(repo, { ...makeUpstreamRecord(), id: target.upstreamId, kind: 'chatgpt' }, [
+      makeTestUpstreamModel({ id: target.model, endpoints: { openaiResponses: {} } }),
+    ]);
+    await repo.webSearchConfig.save({ ...DEFAULT_WEB_SEARCH_CONFIG, backend: 'disabled', passthroughOpenAiSearch: target });
+
+    const imageUri = 'https://cdn.example.com/tower.jpg';
+    const sourceUri = 'https://paris.example.com/eiffel';
+    const query = 'Eiffel Tower';
+    const payloads: unknown[] = [];
+    const res = await withUpstreamHandlers({
+      custom: {
+        geminiGenerateContent: async (req, scope) => {
+          const part = req.payload.contents?.length === 1
+            ? { functionCall: { id: 'fc_1', name: 'google_image_search', args: { queries: [query] } } }
+            : { text: 'Found the tower.' };
+          const stream = createStream<Result<GeminiGenerateContentStreamEvent, OperationStreamError>>(scope, () => (async function* () {
+            yield ok({ candidates: [{ index: 0, content: { role: 'model', parts: [part] }, finishReason: 'STOP' }] });
+          })());
+          return { response: operationOk({ status: 200, headers: [] }, stream) };
+        },
+      },
+      chatgpt: {
+        alphaSearch: async req => {
+          payloads.push(req.payload);
+          const results = [{ type: 'image_result', image_url: imageUri, source_website_url: sourceUri }];
+          return { response: operationOk({ status: 200, headers: [] }, { kind: 'json', value: { results } }) };
+        },
+      },
+    }, () => runGeminiHttpEntry(services, {
+      url: 'http://localhost/v1beta/models/gemini-shimmed:generateContent',
+      body: jsonBody({
+        contents: [{ role: 'user', parts: [{ text: 'Private travel plans' }] }],
+        tools: [{ googleSearch: { searchTypes: { imageSearch: {} } } }],
+      }),
+    }));
+    expect(res.status, res.bodyText).toBe(200);
+    expect(payloads).toEqual([{ id: expect.any(String), commands: { image_query: [{ q: query }] }, settings: {} }]);
+    const body = JSON.parse(res.bodyText) as GeminiGenerateContentResult;
+    expect(body.candidates?.[0]?.groundingMetadata).toEqual({
+      imageSearchQueries: [query], groundingChunks: [{ image: { imageUri, sourceUri } }],
+    });
+  });
+
   // https://docs.tavily.com/documentation/api-reference/endpoint/search
   // https://docs.tavily.com/documentation/api-reference/endpoint/extract
   it('replays WebP thumbnails without refetching and dispatches image, web and URL calls through Tavily', async () => {
