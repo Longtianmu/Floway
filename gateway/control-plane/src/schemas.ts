@@ -44,7 +44,7 @@ import {
   SUPPORTED_LANGUAGES,
   type MetricsBucketGranularity,
   tokenUsageUnattributedUserId,
-  WEB_SEARCH_BACKEND_NAMES,
+  WEB_SEARCH_API_BACKEND_NAMES,
 } from '@floway-dev/gateway-contracts';
 import type { SingleSignOnSettings } from '@floway-dev/gateway-repo';
 import {
@@ -416,18 +416,27 @@ export const upstreamOptionsQuery = z.object({ view: z.enum(['key', 'view', 'all
 // --- search config ---
 
 export const webSearchConfigSchema = z.object({
-  backend: z.enum(['disabled', ...WEB_SEARCH_BACKEND_NAMES]),
+  backend: z.enum(['disabled', ...WEB_SEARCH_API_BACKEND_NAMES]),
   tavily: z.object({ apiKey: z.string() }),
   microsoftWebIq: z.object({ apiKey: z.string() }),
   jina: z.object({ apiKey: z.string() }),
-  deepseek: z.object({ apiKey: z.string() }),
+  deepseek: z.object({ apiKey: z.string() }).exactOptional(),
   passthroughOpenAiSearch: z.object({
     enabled: z.boolean(),
+    useForOtherProtocols: z.boolean().exactOptional(),
     upstreamId: z.string(),
     model: z.string(),
   }),
 }).superRefine((config, ctx) => {
-  if (!config.passthroughOpenAiSearch.enabled) return;
+  if (config.backend === 'deepseek' && !config.deepseek) {
+    ctx.addIssue({ code: 'custom', path: ['deepseek'], message: 'Missing DeepSeek configuration' });
+  }
+  if (!config.passthroughOpenAiSearch.enabled) {
+    if (config.passthroughOpenAiSearch.useForOtherProtocols) {
+      ctx.addIssue({ code: 'custom', path: ['passthroughOpenAiSearch', 'useForOtherProtocols'], message: 'Enable OpenAI search passthrough first' });
+    }
+    return;
+  }
   if (config.passthroughOpenAiSearch.upstreamId.trim() === '') {
     ctx.addIssue({ code: 'custom', path: ['passthroughOpenAiSearch', 'upstreamId'], message: 'Select an upstream' });
   }

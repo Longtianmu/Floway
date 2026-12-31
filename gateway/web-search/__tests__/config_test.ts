@@ -36,14 +36,18 @@ test('parseWebSearchConfigStrict throws on missing required fields', () => {
   );
 });
 
-test('parseWebSearchConfigStrict requires upstream and model when passthrough is enabled', () => {
+test('parseWebSearchConfigStrict requires valid passthrough settings for hosted search', () => {
   assertThrows(() => parseWebSearchConfigStrict({
     ...DEFAULT_WEB_SEARCH_CONFIG,
     passthroughOpenAiSearch: { enabled: true, upstreamId: '', model: '' },
   }), Error);
+  assertThrows(() => parseWebSearchConfigStrict({
+    ...DEFAULT_WEB_SEARCH_CONFIG,
+    passthroughOpenAiSearch: { enabled: false, upstreamId: 'up', model: 'm', useForOtherProtocols: true },
+  }), Error);
 });
 
-test('current SQL schema round-trips Microsoft Web IQ and DeepSeek credentials', async () => {
+test('current SQL schema round-trips search credentials and Alpha search settings', async () => {
   const repo = new SqlRepo(await createSqliteTestDb());
   initRepo(repo);
 
@@ -52,6 +56,7 @@ test('current SQL schema round-trips Microsoft Web IQ and DeepSeek credentials',
     backend: 'deepseek',
     microsoftWebIq: { apiKey: 'web-iq-test' },
     deepseek: { apiKey: 'deepseek-test' },
+    passthroughOpenAiSearch: { enabled: true, upstreamId: 'up', model: 'm', useForOtherProtocols: true },
   };
   await repo.webSearchConfig.save(config);
   assertEquals(await loadWebSearchConfig(), config);

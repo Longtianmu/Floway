@@ -249,8 +249,11 @@ export {
 } from './usage-metrics.ts';
 export {
   assertWebSearchBackendName,
+  isWebSearchApiBackendName,
   isWebSearchBackendName,
+  WEB_SEARCH_API_BACKEND_NAMES,
   WEB_SEARCH_BACKEND_NAMES,
+  type WebSearchApiBackendName,
   type WebSearchBackendName,
   type WebSearchConfig,
 } from './web-search.ts';
